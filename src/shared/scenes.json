@@ -1,0 +1,232 @@
+{
+  "_说明": "桌宠画面只改这个文件。以 _ 开头的字段是注释，程序不读，可以留着。图片路径相对于 src/renderer/assets/pets/，文件名改了这里也要一起改。场景按顺序匹配，先写条件更严的。上班中的工资进度句（再过多久就赚到下一件）不在这里，仍由程序算。",
+  "timing": {
+    "_说明": "progressLate：上班进度达到这个比例后，换快下班的图。提醒每隔 everyMinMinutes 到 everyMaxMinutes 分钟说一次，每次停 holdSeconds 秒，然后回到当前场景。",
+    "progressLate": 0.8,
+    "remindEveryMinMinutes": 10,
+    "remindEveryMaxMinutes": 20,
+    "remindHoldSeconds": 22
+  },
+  "scenes": [
+    {
+      "_说明": "上班前、休息日、请假。三句提示语按 when 里的阶段分别取。{time} 会换成上班时间，例如 09:00。rounded 为 true 时图片带圆角底。",
+      "id": "rest",
+      "image": "normal/rest.webp",
+      "rounded": true,
+      "when": ["before", "weekend", "dayoff"],
+      "speech": {
+        "before": {
+          "zh-CN": "别急，{time} 我自己会开始算。",
+          "zh-TW": "別急，{time} 我會自己開始算。",
+          "en": "No rush. I start at {time}.",
+          "ja": "焦らないで。{time} になったら自分で数え始めるよ。"
+        },
+        "weekend": {
+          "zh-CN": "今天休息，我陪着你。",
+          "zh-TW": "今天放假，我陪著你。",
+          "en": "Day off. I'm here with you.",
+          "ja": "今日は休み。そばにいるよ。"
+        },
+        "dayoff": {
+          "zh-CN": "今天不上班，好好歇着。",
+          "zh-TW": "今天不用上班，好好休息。",
+          "en": "No work today. Rest well.",
+          "ja": "今日はお休み。ゆっくりしてね。"
+        }
+      }
+    },
+    {
+      "_说明": "午休。吃铜锣烧时也暂时用这张图。",
+      "id": "eat",
+      "image": "normal/eat.png",
+      "rounded": false,
+      "when": ["lunch"],
+      "speech": {
+        "lunch": {
+          "zh-CN": "先吃饱，吃完继续赚。",
+          "zh-TW": "先吃飽，吃完再繼續賺。",
+          "en": "Eat first. We keep earning after.",
+          "ja": "先にごはん。食べたらまた稼ごう。"
+        }
+      }
+    },
+    {
+      "_说明": "下班之后。",
+      "id": "offwork",
+      "image": "normal/offwork.webp",
+      "rounded": true,
+      "when": ["after"],
+      "speech": {
+        "after": {
+          "zh-CN": "收工啦，今天辛苦了。",
+          "zh-TW": "收工囉，今天辛苦了。",
+          "en": "Clocked out. You did well today.",
+          "ja": "おつかれさま。今日はここまで。"
+        }
+      }
+    },
+    {
+      "_说明": "上班中，进度达到 timing.progressLate 之后。图是小跑。这张图的文件名是 afternoon.png，和 id 不一致，换图时以 image 为准。",
+      "id": "expectant",
+      "image": "normal/afternoon.png",
+      "rounded": false,
+      "when": ["working"],
+      "progressFrom": 0.8
+    },
+    {
+      "_说明": "上班中，进度还没到 progressLate。图是哼着走。文件名是 expectant.png。气泡仍说工资进度，所以这里不写 speech。",
+      "id": "afternoon",
+      "image": "normal/expectant.png",
+      "rounded": false,
+      "when": ["working"],
+      "progressFrom": 0
+    }
+  ],
+  "celebrate": {
+    "_说明": "刚买得起一件东西时换这张笑脸。holdSeconds 是停多久。句子带物品名，仍用语言包里的 milestone。",
+    "id": "cheer",
+    "image": "normal/cheer.png",
+    "rounded": false,
+    "holdSeconds": 8
+  },
+  "reminders": [
+    {
+      "_说明": "喝水。同一张图可以配多句，轮播时不会连着重复同一句。",
+      "image": "remind/眨眼.png",
+      "text": {
+        "zh-CN": "喝口水。我看着。",
+        "zh-TW": "喝口水。我看著。",
+        "en": "Have some water. I'll watch.",
+        "ja": "水、飲もう。見てるから。"
+      }
+    },
+    {
+      "_说明": "再提醒喝一口。",
+      "image": "remind/眨眼.png",
+      "text": {
+        "zh-CN": "杯子还在吗。补一口。",
+        "zh-TW": "杯子還在嗎。補一口。",
+        "en": "Glass still there? Take a sip.",
+        "ja": "コップ、まだある？一口。"
+      }
+    },
+    {
+      "_说明": "上厕所。",
+      "image": "remind/拜托.png",
+      "text": {
+        "zh-CN": "去趟厕所。我等你。",
+        "zh-TW": "去趟廁所。我等你。",
+        "en": "Bathroom break. I'll wait.",
+        "ja": "トイレ行って。待ってる。"
+      }
+    },
+    {
+      "_说明": "坐太久，起来动一下。",
+      "image": "remind/拜托.png",
+      "text": {
+        "zh-CN": "坐很久了。起来一下。",
+        "zh-TW": "坐很久了。起來一下。",
+        "en": "Long sit. Stand up a moment.",
+        "ja": "ずっと座ってる。ちょっと立って。"
+      }
+    },
+    {
+      "_说明": "爱你。",
+      "image": "remind/爱你.png",
+      "text": {
+        "zh-CN": "爱你。今天也是。",
+        "zh-TW": "愛你。今天也是。",
+        "en": "Love you. Today too.",
+        "ja": "好きだよ。今日も。"
+      }
+    },
+    {
+      "_说明": "喜欢你上班的样子。",
+      "image": "remind/爱你.png",
+      "text": {
+        "zh-CN": "喜欢你上班的样子。",
+        "zh-TW": "喜歡你上班的樣子。",
+        "en": "I like you at work.",
+        "ja": "働いてる君が好き。"
+      }
+    },
+    {
+      "_说明": "没有催。",
+      "image": "remind/满足.png",
+      "text": {
+        "zh-CN": "没有催你。",
+        "zh-TW": "沒有催你。",
+        "en": "I'm not rushing you.",
+        "ja": "急かしてないよ。"
+      }
+    },
+    {
+      "_说明": "按你的节奏。",
+      "image": "remind/打招呼.png",
+      "text": {
+        "zh-CN": "不急。按你的节奏。",
+        "zh-TW": "不急。按你的節奏。",
+        "en": "No hurry. Your pace.",
+        "ja": "焦らなくていい。君の速さで。"
+      }
+    },
+    {
+      "_说明": "这句不扣工时。",
+      "image": "remind/满足.png",
+      "text": {
+        "zh-CN": "这句不扣工时。",
+        "zh-TW": "這句不扣工時。",
+        "en": "This line isn't on the clock.",
+        "ja": "この一言は勤務に入れない。"
+      }
+    },
+    {
+      "_说明": "歇一会儿，不算进账。",
+      "image": "remind/满足.png",
+      "text": {
+        "zh-CN": "歇一会儿。这个不算进账。",
+        "zh-TW": "歇一會兒。這個不算進帳。",
+        "en": "Rest a minute. I won't count it.",
+        "ja": "少し休んで。これは数えない。"
+      }
+    },
+    {
+      "_说明": "不孤单。",
+      "image": "remind/打招呼.png",
+      "text": {
+        "zh-CN": "有我在。不算孤单。",
+        "zh-TW": "有我在。不算孤單。",
+        "en": "I'm here. Not alone.",
+        "ja": "僕がいる。ひとりじゃない。"
+      }
+    },
+    {
+      "_说明": "不是一个人上。",
+      "image": "remind/开心挥手.png",
+      "text": {
+        "zh-CN": "你不是一个人上的。",
+        "zh-TW": "你不是一個人上的。",
+        "en": "You aren't doing this alone.",
+        "ja": "ひとりで頑張ってないよ。"
+      }
+    }
+  ],
+  "_闲置提醒图": [
+    "remind/斜眼.png",
+    "remind/吐舌头.png",
+    "remind/舔一口.png",
+    "remind/飞吻.png",
+    "remind/调皮.png",
+    "remind/惊讶.png",
+    "remind/大笑.png",
+    "remind/好开心.png",
+    "remind/俏皮挥手.png"
+  ],
+  "funny": {
+    "_说明": "搞笑图目前不显示。要启用，把下面的路径填进某个场景或某条提醒的 image。",
+    "images": [
+      "funny/worry.jpg",
+      "funny/smile-calm.webp"
+    ]
+  }
+}
