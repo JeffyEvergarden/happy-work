@@ -9,6 +9,9 @@
     "start": "electron-vite dev",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "dist:mac": "electron-vite build && electron-builder --mac",
+    "dist:win": "electron-vite build && electron-builder --win",
+    "dist": "electron-vite build && electron-builder --mac --win",
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && vue-tsc -p tsconfig.web.json --noEmit",
     "test": "tsx --test src/shared/calc.test.ts"
@@ -20,6 +23,7 @@
     "@types/node": "^26.6.11",
     "@vitejs/plugin-vue": "^6.0.11",
     "electron": "^33.4.11",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
