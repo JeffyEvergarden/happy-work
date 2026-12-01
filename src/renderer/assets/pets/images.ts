@@ -8,6 +8,6 @@ const loaded = import.meta.glob('./**/*.{png,jpg,jpeg,webp,gif}', {
 export function petImage(relativePath: string): string {
   const url = loaded[`./${relativePath}`];
   if (typeof url === 'string' && url) return url;
-  const fallback = loaded['./normal/rest.webp'];
+  const fallback = loaded['./normal/calm.png'];
   return typeof fallback === 'string' ? fallback : '';
 }

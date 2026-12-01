@@ -34,6 +34,7 @@ if (!gotLock) app.quit();
 let config: AppConfig = defaultConfig();
 let petWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
+let scenesWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let panelOpen = false;
 let quitting = false;
@@ -265,6 +266,43 @@ function createSettingsWindow() {
     settingsWindow = null;
   });
   loadPage(settingsWindow, { view: 'settings' });
+}
+
+// 只有本地开发才开。窗口不置顶，桌宠浮在它前面，用来对照每一种状态。
+function createScenesWindow() {
+  if (!process.env.ELECTRON_RENDERER_URL || process.env.HAPPY_WORK_CAPTURE) return;
+  if (scenesWindow && !scenesWindow.isDestroyed()) {
+    scenesWindow.show();
+    return;
+  }
+  const area = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(1100, area.width - 48);
+  const height = Math.min(820, area.height - 48);
+  scenesWindow = new BrowserWindow({
+    width,
+    height,
+    x: area.x + 24,
+    y: area.y + 24,
+    minWidth: 640,
+    minHeight: 480,
+    title: '场景一览',
+    autoHideMenuBar: true,
+    show: false,
+    backgroundColor: '#E7EEF3',
+    webPreferences: {
+      preload: preloadFile(),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  scenesWindow.once('ready-to-show', () => {
+    scenesWindow?.show();
+  });
+  scenesWindow.on('closed', () => {
+    scenesWindow = null;
+  });
+  loadPage(scenesWindow, { view: 'scenes' });
 }
 
 function togglePanel() {
@@ -524,6 +562,7 @@ if (gotLock) {
     registerIpc();
     createTray();
     createPetWindow();
+    createScenesWindow();
     scheduleTicks();
     if (config.openAtLogin) applyLoginItem();
     if (!config.welcomed && !process.env.HAPPY_WORK_CAPTURE) {

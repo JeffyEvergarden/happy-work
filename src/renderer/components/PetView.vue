@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { petImage } from '../assets/pets/images';
 import { useCompanion } from '../composables/useCompanion';
 import { useTreat } from '../composables/useTreat';
@@ -25,7 +25,7 @@ const { line: reminder } = useCompanion(state, companionBlocked);
 const expression = computed<Expression>(() => {
   if (state.value?.milestone) return state.value.expression;
   if (biting.value) return 'eat';
-  return state.value?.expression || 'afternoon';
+  return state.value?.expression || 'calm';
 });
 const showingReminder = computed(() => !!reminder.value && !state.value?.milestone && !biting.value);
 const face = computed(() => sceneById(expression.value));
@@ -37,6 +37,40 @@ const bubbleText = computed(() => {
   if (showingReminder.value && reminder.value) return textOf(reminder.value.text, state.value?.locale || 'zh-CN');
   return state.value?.speech || '';
 });
+const bubbleOpen = ref(false);
+let bubbleTimer = 0;
+
+function closeBubble() {
+  bubbleOpen.value = false;
+  window.clearTimeout(bubbleTimer);
+  bubbleTimer = 0;
+}
+
+function openBubble() {
+  if (!bubbleText.value) {
+    closeBubble();
+    return;
+  }
+  bubbleOpen.value = true;
+  window.clearTimeout(bubbleTimer);
+  bubbleTimer = window.setTimeout(closeBubble, 30_000);
+}
+
+watch(
+  () => {
+    if (!state.value) return '';
+    if (biting.value) return 'treat';
+    if (state.value.milestone) return `mile:${state.value.speech}`;
+    if (showingReminder.value && reminder.value) {
+      return `remind:${reminder.value.image}:${textOf(reminder.value.text, state.value.locale)}`;
+    }
+    return `scene:${expression.value}`;
+  },
+  (key, previous) => {
+    if (!key || key === previous) return;
+    openBubble();
+  },
+);
 const blurIcon = computed(() => (state.value?.blur ? eyeOff : eye));
 
 let ignoring = true;
@@ -203,6 +237,7 @@ onUnmounted(() => {
   window.removeEventListener('contextmenu', onContextMenu);
   window.removeEventListener('keydown', onKey);
   window.removeEventListener('blur', closeMenu);
+  closeBubble();
 });
 </script>
 
@@ -239,7 +274,12 @@ onUnmounted(() => {
       </div>
     </div>
     <div class="column">
-      <div class="bubble" data-hit :hidden="!!state?.panelOpen">{{ bubbleText }}</div>
+      <div v-if="bubbleOpen && bubbleText && !state?.panelOpen" class="bubble" data-hit>
+        <button class="bubble-close" type="button" :title="t('collapse')" :aria-label="t('collapse')" @click="closeBubble">
+          <img class="icon" :src="closeIcon" alt="" width="12" height="12" />
+        </button>
+        <p class="bubble-text">{{ bubbleText }}</p>
+      </div>
       <section class="card" data-hit :hidden="!state?.panelOpen">
         <header class="card-top">
           <p class="now">{{ state?.nowText }}</p>

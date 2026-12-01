@@ -30,7 +30,7 @@ test('工作日下午的金额、进度和激励句与参考图一致', () => {
   assert.ok(Math.abs(snap.earned - earned) < 1e-6);
   assert.equal(snap.phase, 'working');
   assert.equal(snap.statusLabel, '上班中');
-  assert.equal(snap.expression, 'afternoon');
+  assert.equal(snap.expression, 'steady');
   assert.equal(snap.progressText, '61.3%');
   assert.equal(snap.hoursText, '已工作 4.59 / 7.50 小时');
   assert.equal(snap.countdownLabel, '距离下班还有 2小时54分22秒');
@@ -52,30 +52,30 @@ test('午休停薪，下班封顶，上班前还没开始', () => {
 
   const morning = buildSnapshot(new Date(2026, 10, 2, 10, 0, 0), office);
   assert.equal(morning.phase, 'working');
-  assert.equal(morning.expression, 'afternoon');
+  assert.equal(morning.expression, 'calm');
 
   const late = buildSnapshot(new Date(2026, 10, 2, 17, 0, 0), office);
   assert.equal(late.expression, 'expectant');
 
   const before = buildSnapshot(new Date(2026, 10, 2, 8, 0, 0), office);
   assert.equal(before.phase, 'before');
-  assert.equal(before.expression, 'rest');
+  assert.equal(before.expression, 'morning');
   assert.equal(before.earned, 0);
-  assert.equal(before.speech, '别急，09:00 我自己会开始算。');
+  assert.equal(before.speech, '早。09:00 我再开始算。');
 
   const after = buildSnapshot(new Date(2026, 10, 2, 19, 0, 0), office);
   assert.equal(after.phase, 'after');
   assert.equal(after.expression, 'offwork');
   assert.ok(Math.abs(after.earned - 129.3) < 1e-6);
-  assert.equal(after.speech, '收工啦，今天辛苦了。');
+  assert.equal(after.speech, '晚安。今天记到这里。');
 });
 
 test('休息日不计薪，本月已过工作日按满勤计入', () => {
   const sunday = buildSnapshot(new Date(2026, 10, 1, 15, 0, 0), office);
   assert.equal(sunday.phase, 'weekend');
-  assert.equal(sunday.expression, 'rest');
+  assert.equal(sunday.expression, 'beach');
   assert.equal(sunday.earned, 0);
-  assert.equal(sunday.speech, '今天休息，我陪着你。');
+  assert.equal(sunday.speech, '今天去海边。我陪你躺着。');
 
   const wednesday = buildSnapshot(new Date(2026, 10, 4, 15, 5, 38), office);
   const oneDay = (3 * 3600 + (1 * 3600 + 35 * 60 + 38)) * 17.24 / 3600;
