@@ -4,7 +4,7 @@ import { petImage } from '../assets/pets/images';
 import { useCompanion } from '../composables/useCompanion';
 import { useTreat } from '../composables/useTreat';
 import { sceneById, textOf, funnyImages } from '../../shared/scenes';
-import { isChatFace } from '../../shared/chatFace';
+import { faceImage } from '../../shared/chatFace';
 import { pickCheer, judge, throwHand, type Hand } from '../../shared/plays';
 import { normalizePetScale } from '../../shared/calc';
 import sliders from '../assets/icons/sliders.svg?url';
@@ -24,7 +24,10 @@ const resizing = ref(false);
 const petScale = ref(0.68);
 
 const { offered, flying, biting, feed, offerNow, onTreatEnd } = useTreat(state);
-const play = ref<{ token: number; image: string; text: string } | null>(null);
+const play = ref<{ token: number; image: string; text: string; typewrite?: boolean } | null>(null);
+const typedCount = ref(0);
+const typing = ref(false);
+let typeTimer = 0;
 let playToken = 0;
 let playTimer = 0;
 const chaosOn = ref(false);
@@ -54,6 +57,18 @@ const bubbleText = computed(() => {
   if (showingReminder.value && reminder.value) return textOf(reminder.value.text, state.value?.locale || 'zh-CN');
   return state.value?.speech || '';
 });
+const typewriting = computed(() => !!(showingPlay.value && play.value?.typewrite));
+const revealLines = computed(() => {
+  const text = typewriting.value && play.value ? play.value.text : '';
+  const lines: { chars: string[]; start: number }[] = [];
+  let start = 0;
+  for (const line of text.split('\n')) {
+    const chars = Array.from(line);
+    lines.push({ chars, start });
+    start += chars.length + 1;
+  }
+  return lines;
+});
 const bubbleOpen = ref(false);
 let bubbleTimer = 0;
 const seenSpeech = new Set<string>();
@@ -65,6 +80,34 @@ function closeBubble() {
   bubbleOpen.value = false;
   window.clearTimeout(bubbleTimer);
   bubbleTimer = 0;
+}
+
+function stopType() {
+  window.clearInterval(typeTimer);
+  typeTimer = 0;
+  typing.value = false;
+  typedCount.value = 0;
+}
+
+function beginType(text: string, onDone: () => void) {
+  window.clearInterval(typeTimer);
+  const total = Array.from(text).length;
+  typedCount.value = total ? 1 : 0;
+  typing.value = typedCount.value < total;
+  if (!typing.value) {
+    onDone();
+    return;
+  }
+  typeTimer = window.setInterval(() => {
+    const gap = total - typedCount.value;
+    typedCount.value += gap > 48 ? 2 : 1;
+    if (typedCount.value < total) return;
+    typedCount.value = total;
+    window.clearInterval(typeTimer);
+    typeTimer = 0;
+    typing.value = false;
+    onDone();
+  }, 62);
 }
 
 function dismissSpeech() {
@@ -86,6 +129,8 @@ function openBubble() {
   const hold = showingPlay.value ? playHold : state.value?.speechKind === 'close' ? 11000 : SPEECH_MS;
   bubbleOpen.value = true;
   window.clearTimeout(bubbleTimer);
+  bubbleTimer = 0;
+  if (showingPlay.value && play.value?.typewrite) return;
   bubbleTimer = window.setTimeout(closeBubble, hold);
 }
 
@@ -93,15 +138,28 @@ function stopPlay() {
   play.value = null;
   window.clearTimeout(playTimer);
   playTimer = 0;
+  stopType();
   closeBubble();
 }
 
-function startPlay(image: string, text: string, hold = SPEECH_MS) {
+function startPlay(image: string, text: string, hold = SPEECH_MS, typewrite = false) {
   playHold = hold;
   playToken += 1;
-  play.value = { token: playToken, image, text };
+  const token = playToken;
   window.clearTimeout(playTimer);
-  playTimer = window.setTimeout(stopPlay, hold);
+  playTimer = 0;
+  play.value = { token, image, text, typewrite };
+  if (!typewrite) {
+    stopType();
+    playTimer = window.setTimeout(stopPlay, hold);
+    return;
+  }
+  const started = Date.now();
+  beginType(text, () => {
+    if (play.value?.token !== token) return;
+    const left = Math.max(4000, hold - (Date.now() - started));
+    playTimer = window.setTimeout(stopPlay, left);
+  });
 }
 
 function actStay() {
@@ -123,7 +181,7 @@ let petToken = 0;
 function actCheerLocal() {
   const cheer = pickCheer(lastCheer);
   lastCheer = cheer.key;
-  startPlay(cheer.image, t(cheer.key), cheer.key === 'cheerRare' ? 9000 : SPEECH_MS);
+  startPlay(cheer.image, t(cheer.key), cheer.key === 'cheerRare' ? 9000 : SPEECH_MS, true);
 }
 
 async function actPetLine(kind: 'cheer' | 'poem') {
@@ -134,15 +192,14 @@ async function actPetLine(kind: 'cheer' | 'poem') {
     if (token !== petToken) return;
     if (!result.ok) {
       if (kind === 'cheer') actCheerLocal();
-      else startPlay('remind/please.png', t('poemFallback'), 14000);
+      else startPlay('remind/please.png', t('poemFallback'), 14000, true);
       return;
     }
-    const image = isChatFace(result.face) ? `remind/${result.face}.png` : 'remind/delighted.png';
-    startPlay(image, result.text, kind === 'poem' ? 16000 : 9000);
+    startPlay(faceImage(result.face), result.text, kind === 'poem' ? 16000 : 9000, true);
   } catch {
     if (token !== petToken) return;
     if (kind === 'cheer') actCheerLocal();
-    else startPlay('remind/please.png', t('poemFallback'), 14000);
+    else startPlay('remind/please.png', t('poemFallback'), 14000, true);
   }
 }
 
@@ -545,7 +602,19 @@ onUnmounted(() => {
         <button class="bubble-close" type="button" :title="t('closeSpeech')" :aria-label="t('closeSpeech')" @click.stop="dismissSpeech">
           <img class="icon" :src="closeIcon" alt="" width="12" height="12" />
         </button>
-        <p class="bubble-text">{{ bubbleText }}</p>
+        <p v-if="typewriting" class="bubble-text" :aria-label="bubbleText">
+          <template v-for="(line, li) in revealLines" :key="li">
+            <br v-if="li > 0" />
+            <span
+              v-for="(ch, ci) in line.chars"
+              :key="ci"
+              class="bubble-ch"
+              :class="{ hid: line.start + ci >= typedCount, tip: typing && line.start + ci === typedCount - 1 }"
+              aria-hidden="true"
+            >{{ ch }}</span>
+          </template>
+        </p>
+        <p v-else class="bubble-text">{{ bubbleText }}</p>
       </div>
       <section class="card" data-hit :hidden="!state?.panelOpen">
         <header class="card-top">

@@ -172,6 +172,19 @@ button, input { font: inherit; color: inherit; }
 
 .bubble-text { margin: 0; }
 
+.bubble-ch.hid { visibility: hidden; }
+
+.bubble-ch.tip::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 0.85em;
+  margin-left: 1px;
+  background: currentColor;
+  vertical-align: -0.08em;
+  animation: chat-blink 1s steps(1) infinite;
+}
+
 .bubble-close {
   position: absolute;
   top: -9px;

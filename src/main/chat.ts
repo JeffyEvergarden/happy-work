@@ -1,7 +1,7 @@
 // 用用户自己的 DeepSeek key 问一句。key 不离开主进程，也不写进日志。
 
 import { net } from 'electron';
-import { faceRule, parseChatReply } from '../shared/chatFace';
+import { faceRule, parseChatReply, parsePetReply, petFaceRule } from '../shared/chatFace';
 import { clockLabel, dayPartKey } from '../shared/plays';
 import { t } from '../shared/i18n';
 
@@ -121,7 +121,7 @@ export async function askPetLine(
       body: JSON.stringify({
         model: MODEL,
         messages: [
-          { role: 'system', content: `${t(locale, 'chatSystem')}\n${voice}\n${faceRule(locale)}` },
+          { role: 'system', content: `${t(locale, 'chatSystem')}\n${voice}\n${petFaceRule(locale, kind)}` },
           { role: 'user', content: cue },
         ],
         thinking: { type: 'disabled' },
@@ -138,7 +138,7 @@ export async function askPetLine(
       return { ok: false, error: 'chatFailed' };
     }
     const raw = await readStream(response, undefined, mine.signal);
-    const parsed = parseChatReply(raw);
+    const parsed = parsePetReply(raw);
     if (!parsed.text) return { ok: false, error: 'chatEmpty' };
     return { ok: true, text: parsed.text, face: parsed.face };
   } catch (error) {

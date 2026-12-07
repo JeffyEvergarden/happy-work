@@ -159,7 +159,7 @@ export function funnyImages(): string[] {
 // 本地预览用。把配置里每一种会露面的状态摊开。
 export function sceneBoard(): SceneGroup[] {
   const extra = scenesFile as ScenesFile & {
-    _闲置提醒图?: string[];
+    _按句子选的图?: string[];
     funny?: { images?: string[] };
   };
   const normal: SceneCard[] = file.scenes.map((scene) => {
@@ -198,11 +198,11 @@ export function sceneBoard(): SceneGroup[] {
       })),
     },
     {
-      title: '还没接上的提醒图',
-      cards: (extra._闲置提醒图 || []).map((image) => ({
+      title: '鼓励和念诗按句子选',
+      cards: (extra._按句子选的图 || []).map((image) => ({
         image,
-        title: image.replace(/^remind\//, '').replace(/\.png$/, ''),
-        when: '未加入轮播',
+        title: image.replace(/^(remind|normal)\//, '').replace(/\.(png|jpg|webp)$/, ''),
+        when: '这句的情绪对上才用',
         speech: '',
       })),
     },

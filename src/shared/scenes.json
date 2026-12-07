@@ -263,16 +263,14 @@
       }
     }
   ],
-  "_闲置提醒图": [
+  "_按句子选的图": [
     "remind/side-eye.png",
     "remind/tongue.png",
     "remind/lick.png",
-    "remind/kiss.png",
     "remind/cheeky.png",
     "remind/surprise.png",
-    "remind/laugh.png",
-    "remind/delighted.png",
-    "remind/wave-playful.png"
+    "remind/wave-playful.png",
+    "normal/steady.png"
   ],
   "funny": {
     "_说明": "鬼畜模式用。点互动里的鬼畜后随机播，每 10 秒换一张。",
