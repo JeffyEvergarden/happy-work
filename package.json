@@ -1,9 +1,11 @@
 {
   "name": "happy-work",
   "productName": "上班鼓励器",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "description": "多啦A梦上班鼓励器桌宠",
+  "homepage": "https://github.com/JeffyEvergarden/happy-work",
+  "desktopName": "happy-work.desktop",
   "main": "./out/main/index.js",
   "scripts": {
     "start": "electron-vite dev",
@@ -11,10 +13,11 @@
     "build": "electron-vite build",
     "dist:mac": "electron-vite build && electron-builder --mac",
     "dist:win": "electron-vite build && electron-builder --win",
+    "dist:linux": "electron-vite build && electron-builder --linux",
     "dist": "electron-vite build && electron-builder --mac --win",
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && vue-tsc -p tsconfig.web.json --noEmit",
-    "test": "tsx --test src/shared/calc.test.ts"
+    "test": "tsx --test src/shared/*.test.ts"
   },
   "engines": {
     "node": ">=20.19.0"

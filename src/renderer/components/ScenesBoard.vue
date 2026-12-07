@@ -9,7 +9,7 @@ const groups = sceneBoard();
   <main class="board">
     <header class="board-head">
       <h1>场景一览</h1>
-      <p>本地启动时放在桌宠后面。图从 scenes.json 来，灰格是透明底。</p>
+      <p>从右键菜单打开。图从 scenes.json 来，灰格是透明底。</p>
     </header>
     <section v-for="group in groups" :key="group.title" class="board-group">
       <h2>{{ group.title }}</h2>

@@ -23,9 +23,12 @@ interface FormState {
   openAtLogin: boolean;
   alwaysOnTop: boolean;
   blurMoney: boolean;
+  deepseekApiKey: string;
   items: DraftItem[];
 }
 
+const props = defineProps<{ welcome?: boolean }>();
+const welcomeMode = ref(props.welcome === true);
 const weekdayOrder = [1, 2, 3, 4, 5, 6, 0];
 const { t, setLocale } = useI18n();
 const api = window.api;
@@ -43,6 +46,7 @@ const form = reactive<FormState>({
   openAtLogin: false,
   alwaysOnTop: true,
   blurMoney: false,
+  deepseekApiKey: '',
   items: [],
 });
 
@@ -123,8 +127,8 @@ const errors = computed(() => {
     lunchStart: !lunch || canonicalClock(form.lunchStart) ? '' : time,
     lunchEnd: !lunch || canonicalClock(form.lunchEnd) ? '' : time,
     workdays: form.workDays.length > 0 ? '' : t('needWorkday'),
-    monthly: !monthly.value || moneyOk(form.monthlySalary) ? '' : t('payNeedMonthly'),
-    hourly: monthly.value || moneyOk(form.hourlyRate) ? '' : t('payNeedHourly'),
+    monthly: !monthly.value || !form.monthlySalary.trim() || moneyOk(form.monthlySalary) ? '' : t('payNeedMonthly'),
+    hourly: monthly.value || !form.hourlyRate.trim() || moneyOk(form.hourlyRate) ? '' : t('payNeedHourly'),
     items: rows,
   };
 });
@@ -159,6 +163,7 @@ function fillForm(config: AppConfig) {
   form.openAtLogin = !!config.openAtLogin;
   form.alwaysOnTop = config.alwaysOnTop !== false;
   form.blurMoney = !!config.blurMoney;
+  form.deepseekApiKey = config.deepseekApiKey || '';
   form.workDays = [...(config.workDays || [])];
   form.items = (config.items || []).map((item) => ({ name: item.name, price: String(item.price) }));
   clearChecks();
@@ -208,6 +213,7 @@ function readForm(): { error: string } | { config: Partial<AppConfig> } {
       openAtLogin: form.openAtLogin,
       alwaysOnTop: form.alwaysOnTop,
       blurMoney: form.blurMoney,
+      deepseekApiKey: form.deepseekApiKey.trim(),
     },
   };
 }
@@ -223,6 +229,25 @@ function queuePreview() {
     const next = await api.preview(result.config);
     preview.value = next.text;
   }, 180);
+}
+
+async function onWelcome() {
+  submitted.value = true;
+  const start = canonicalClock(form.start);
+  const end = canonicalClock(form.end);
+  if (!start || !end) return;
+  await api.saveConfig({
+    start,
+    end,
+    blurMoney: form.blurMoney,
+    lunchEnabled: true,
+    lunchStart: canonicalClock(form.lunchStart) || '12:00',
+    lunchEnd: canonicalClock(form.lunchEnd) || '13:30',
+    workDays: form.workDays.length ? [...form.workDays] : [1, 2, 3, 4, 5],
+    openAtLogin: false,
+    alwaysOnTop: true,
+  });
+  api.closeSettings();
 }
 
 async function onSubmit() {
@@ -275,8 +300,34 @@ onUnmounted(() => {
 
 <template>
   <div id="settings-app">
-    <form @submit.prevent="onSubmit" @input="queuePreview">
+    <form @submit.prevent="welcomeMode ? onWelcome() : onSubmit()" @input="queuePreview">
       <p class="brand">{{ t('appName') }}</p>
+      <template v-if="welcomeMode">
+        <h1>{{ t('welcomeTitle') }}</h1>
+        <p class="lede">{{ t('welcomeLede') }}</p>
+        <div class="time-grid">
+          <label class="field" :class="{ invalid: shown('start') && errors.start }">
+            <span>{{ t('clockIn') }}</span>
+            <input v-model="form.start" class="field-input" inputmode="numeric" maxlength="5" placeholder="09:00" autocomplete="off" @blur="blurClock('start')" />
+            <p v-if="shown('start') && errors.start" class="field-error">{{ errors.start }}</p>
+          </label>
+          <label class="field" :class="{ invalid: shown('end') && errors.end }">
+            <span>{{ t('clockOut') }}</span>
+            <input v-model="form.end" class="field-input" inputmode="numeric" maxlength="5" placeholder="18:00" autocomplete="off" @blur="blurClock('end')" />
+            <p v-if="shown('end') && errors.end" class="field-error">{{ errors.end }}</p>
+          </label>
+        </div>
+        <div class="choices">
+          <label class="choice"><input v-model="form.blurMoney" type="radio" :value="false" /> <span>{{ t('welcomeShowMoney') }}</span></label>
+          <label class="choice"><input v-model="form.blurMoney" type="radio" :value="true" /> <span>{{ t('welcomeHideMoney') }}</span></label>
+        </div>
+        <p class="field-hint">{{ t('welcomeMoneyHint') }}</p>
+        <div class="save-row">
+          <button class="text-btn" type="button" @click="welcomeMode = false">{{ t('welcomeMore') }}</button>
+          <button class="primary" type="submit">{{ t('welcomeSave') }}</button>
+        </div>
+      </template>
+      <template v-else>
       <h1>{{ t('settingsHeading') }}</h1>
       <p class="lede">{{ t('lede') }}</p>
 
@@ -375,6 +426,11 @@ onUnmounted(() => {
       <label class="check"><input v-model="form.openAtLogin" type="checkbox" /> <span>{{ t('openAtLogin') }}</span></label>
       <label class="check"><input v-model="form.alwaysOnTop" type="checkbox" /> <span>{{ t('alwaysOnTop') }}</span></label>
       <label class="check"><input v-model="form.blurMoney" type="checkbox" /> <span>{{ t('blurCheck') }}</span></label>
+      <label class="field">
+        <span>{{ t('deepseekKey') }}</span>
+        <input v-model="form.deepseekApiKey" class="field-input" type="password" autocomplete="off" spellcheck="false" />
+        <p class="field-hint">{{ t('deepseekHint') }}</p>
+      </label>
 
       <p class="save-msg" :class="messageOk ? 'good' : 'bad'">{{ message }}</p>
       <div class="save-row">
@@ -382,6 +438,7 @@ onUnmounted(() => {
         <button class="primary" type="submit">{{ t('save') }}</button>
       </div>
       <p class="footnote">{{ t('footnote') }}</p>
+      </template>
     </form>
   </div>
 </template>

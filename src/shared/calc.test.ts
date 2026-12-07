@@ -30,7 +30,7 @@ test('工作日下午的金额、进度和激励句与参考图一致', () => {
   assert.ok(Math.abs(snap.earned - earned) < 1e-6);
   assert.equal(snap.phase, 'working');
   assert.equal(snap.statusLabel, '上班中');
-  assert.equal(snap.expression, 'steady');
+  assert.equal(snap.expression, 'calm');
   assert.equal(snap.progressText, '61.3%');
   assert.equal(snap.hoursText, '已工作 4.59 / 7.50 小时');
   assert.equal(snap.countdownLabel, '距离下班还有 2小时54分22秒');
@@ -55,7 +55,10 @@ test('午休停薪，下班封顶，上班前还没开始', () => {
   assert.equal(morning.expression, 'calm');
 
   const late = buildSnapshot(new Date(2026, 10, 2, 17, 0, 0), office);
-  assert.equal(late.expression, 'expectant');
+  assert.equal(late.expression, 'calm');
+
+  const almostDone = buildSnapshot(new Date(2026, 10, 2, 17, 40, 0), office);
+  assert.equal(almostDone.expression, 'expectant');
 
   const before = buildSnapshot(new Date(2026, 10, 2, 8, 0, 0), office);
   assert.equal(before.phase, 'before');
@@ -67,7 +70,8 @@ test('午休停薪，下班封顶，上班前还没开始', () => {
   assert.equal(after.phase, 'after');
   assert.equal(after.expression, 'offwork');
   assert.ok(Math.abs(after.earned - 129.3) < 1e-6);
-  assert.equal(after.speech, '晚安。今天记到这里。');
+  assert.equal(after.speech, '今天干了 7小时30分。赚了 ¥129.30。够一件 T 恤。');
+  assert.equal(after.speechKind, 'close');
 });
 
 test('休息日不计薪，本月已过工作日按满勤计入', () => {
@@ -182,8 +186,46 @@ test('四种语言的词条键一致，校准后的句子还在', () => {
   assert.match(t('ja', 'paySummary', { hours: '7.50', span: '（日またぎ）', money: '¥17.24' }), /計算時間/);
 });
 
+test('下班收一天，早上记得昨天，快够到时改口说东西', () => {
+  const morning = buildSnapshot(new Date(2026, 10, 3, 8, 0, 0), office, { yesterdayWorked: true });
+  assert.equal(morning.phase, 'before');
+  assert.equal(morning.speech, '昨天也撑到下班了。09:00 我再开始算。');
+  assert.equal(morning.speechKind, 'memory');
+
+  const quietMorning = buildSnapshot(new Date(2026, 10, 3, 8, 0, 0), {
+    ...office,
+    quietDate: '2026-11-03',
+  }, { yesterdayWorked: true });
+  assert.equal(quietMorning.quiet, true);
+  assert.equal(quietMorning.speech, '早。09:00 我再开始算。');
+
+  const unpaid = buildSnapshot(new Date(2026, 10, 2, 15, 5, 38), {
+    ...office,
+    hourlyRate: 0,
+  });
+  assert.equal(unpaid.payReady, false);
+  assert.equal(unpaid.speech, '你忙你的。我就在旁边。');
+  assert.equal(unpaid.perSecond, 0);
+
+  const close = buildSnapshot(new Date(2026, 10, 2, 17, 15, 0), office);
+  assert.equal(close.speechKind, 'sit');
+  assert.equal(close.speech, '再坐一会儿，\n够一件 T 恤。');
+  const nextMinute = buildSnapshot(new Date(2026, 10, 2, 17, 16, 0), office);
+  assert.equal(nextMinute.speechKind, 'next');
+
+  const midMorning = buildSnapshot(new Date(2026, 10, 2, 10, 0, 0), office);
+  assert.equal(midMorning.praiseSlot, 'morning');
+  const afternoon = buildSnapshot(new Date(2026, 10, 2, 15, 5, 38), office);
+  assert.equal(afternoon.praiseSlot, 'afternoon');
+  const lunch = buildSnapshot(new Date(2026, 10, 2, 12, 30, 0), office);
+  assert.equal(lunch.praiseSlot, '');
+});
+
 test('非法时间会退回默认班次', () => {
   const config = normalizeConfig({ start: 'bad', end: '18:00', payMode: 'hourly', hourlyRate: 10 });
   assert.equal(config.start, '09:00');
   assert.equal(config.payMode, 'hourly');
+  assert.equal(config.petScale, 0.68);
+  assert.equal(normalizeConfig({ petScale: 9 }).petScale, 1.45);
+  assert.equal(normalizeConfig({ petScale: 0.1 }).petScale, 0.5);
 });

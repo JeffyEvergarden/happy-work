@@ -4,7 +4,7 @@
 
 import { t, normalizeLocale, defaultItems } from './i18n';
 import { phaseSpeech, pickScene } from './scenes';
-import type { AppConfig, Expression, Locale, PayFigures, Phase, Shift, ShiftKind, Snapshot, WorkItem } from './types';
+import type { AppConfig, Expression, Locale, PayFigures, Phase, PraiseSlot, Shift, ShiftKind, Snapshot, SpeechKind, WorkItem } from './types';
 
 // workDays 用 Date#getDay()：0 是周日，1 是周一。
 function defaultConfig(locale: string = 'zh-CN'): AppConfig {
@@ -18,8 +18,8 @@ function defaultConfig(locale: string = 'zh-CN'): AppConfig {
     lunchEnd: '13:30',
     workDays: [1, 2, 3, 4, 5],
     payMode: 'monthly',
-    hourlyRate: 50,
-    monthlySalary: 10000,
+    hourlyRate: 0,
+    monthlySalary: 0,
     items: defaultItems(lang),
     dayOffDates: [],
     blurMoney: false,
@@ -27,7 +27,19 @@ function defaultConfig(locale: string = 'zh-CN'): AppConfig {
     alwaysOnTop: true,
     welcomed: false,
     anchor: null,
+    petScale: 0.68,
+    deepseekApiKey: '',
+    quietDate: '',
   };
+}
+
+const PET_SCALE_MIN = 0.5;
+const PET_SCALE_MAX = 1.45;
+
+function normalizePetScale(value: unknown): number {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return defaultConfig().petScale;
+  return Math.min(PET_SCALE_MAX, Math.max(PET_SCALE_MIN, Math.round(number * 100) / 100));
 }
 
 function pad(value: number): string {
@@ -116,6 +128,9 @@ function normalizeConfig(input: unknown): AppConfig {
     anchor: source.anchor && Number.isFinite(source.anchor.x) && Number.isFinite(source.anchor.y)
       ? { x: source.anchor.x, y: source.anchor.y }
       : null,
+    petScale: normalizePetScale(source.petScale),
+    deepseekApiKey: String(source.deepseekApiKey ?? '').trim().slice(0, 200),
+    quietDate: /^\d{4}-\d{2}-\d{2}$/.test(String(source.quietDate || '')) ? String(source.quietDate) : '',
   };
 }
 
@@ -337,26 +352,81 @@ function sortedItems(items: WorkItem[]): WorkItem[] {
   return [...items].sort((a, b) => a.price - b.price);
 }
 
-// 上班中挑「还差一点就买得起」的下一件。换行放在物品名前面，避免气泡把词拆开。
-// 上班前、午休、下班、休息的固定句在 scenes.json。
-function buildSpeech(phase: Phase, shift: Shift | null, now: Date, earned: number, hourly: number, items: WorkItem[], locale: Locale): string {
-  const fixed = phaseSpeech(phase, locale);
-  if (fixed) {
-    const time = shift ? `${pad(shift.start.getHours())}:${pad(shift.start.getMinutes())}` : '';
-    return fixed.replaceAll('{time}', time);
+function payReadyOf(config: AppConfig): boolean {
+  return config.payMode === 'hourly' ? config.hourlyRate > 0 : config.monthlySalary > 0;
+}
+
+const SIT_MS = 45 * 60 * 1000;
+
+function praiseSlotOf(phase: Phase, shift: Shift | null, now: Date): PraiseSlot {
+  if (phase !== 'working' || !shift) return '';
+  const time = now.getTime();
+  const start = shift.start.getTime();
+  const end = shift.end.getTime();
+  const mid = start + (end - start) / 2;
+  const morningUntil = shift.lunch ? Math.max(shift.lunch.start.getTime(), start) : mid;
+  const afternoonFrom = shift.lunch ? Math.min(shift.lunch.end.getTime(), end) : mid;
+  if (time >= afternoonFrom + 25 * 60 * 1000 && time < end) return 'afternoon';
+  if (time >= start + 40 * 60 * 1000 && time < morningUntil) return 'morning';
+  return '';
+}
+
+function joinedNames(items: WorkItem[], locale: Locale): string {
+  return items.map((item) => item.name).join(t(locale, 'listSep'));
+}
+
+function closeSpeech(locale: Locale, earned: number, doneMs: number, items: WorkItem[], payReady: boolean, blur: boolean): string {
+  const hours = formatDuration(doneMs, false, locale);
+  if (!payReady) return t(locale, 'dayCloseNoPay', { hours });
+  const reached = sortedItems(items).filter((item) => item.price <= earned + 0.0001);
+  const names = joinedNames(reached, locale);
+  if (blur) {
+    return names ? t(locale, 'dayCloseBlur', { hours, names }) : t(locale, 'dayCloseBlurNone', { hours });
   }
+  const money = formatYuan(earned, 2);
+  return names ? t(locale, 'dayClose', { hours, money, names }) : t(locale, 'dayCloseNone', { hours, money });
+}
+
+// 上班中挑「还差一点就买得起」的下一件。快够到时，整点附近改口说这件东西。
+// 下班改成当天的收束。昨天上班过，第二天早上提一句。
+function buildSpeech(
+  phase: Phase,
+  shift: Shift | null,
+  now: Date,
+  earned: number,
+  hourly: number,
+  items: WorkItem[],
+  locale: Locale,
+  options: { payReady: boolean; quiet: boolean; yesterdayWorked: boolean; blur: boolean; doneMs: number },
+): { text: string; kind: SpeechKind } {
+  const time = shift ? `${pad(shift.start.getHours())}:${pad(shift.start.getMinutes())}` : '';
+  if (phase === 'before') {
+    if (!options.quiet && options.yesterdayWorked) {
+      return { text: t(locale, 'yesterdayDone', { time }), kind: 'memory' };
+    }
+  }
+  if (phase === 'after') {
+    return { text: closeSpeech(locale, earned, options.doneMs, items, options.payReady, options.blur), kind: 'close' };
+  }
+
+  const fixed = phaseSpeech(phase, locale);
+  if (fixed) return { text: fixed.replaceAll('{time}', time), kind: 'fixed' };
+  if (!options.payReady) return { text: t(locale, 'speechAccompany'), kind: 'accompany' };
 
   const itemsByPrice = sortedItems(items);
   const next = itemsByPrice.find((item) => item.price > earned + 0.0001);
   const reached = [...itemsByPrice].reverse().find((item) => item.price <= earned + 0.0001);
   if (!next) {
-    return reached ? t(locale, 'speechAll', { name: reached.name }) : t(locale, 'speechKeep');
+    return { text: reached ? t(locale, 'speechAll', { name: reached.name }) : t(locale, 'speechKeep'), kind: 'next' };
   }
   const wait = msToEarn(shift, now, next.price - earned, hourly / 3600000);
   if (wait == null) {
-    return reached ? t(locale, 'speechGot', { name: reached.name }) : t(locale, 'speechSave');
+    return { text: reached ? t(locale, 'speechGot', { name: reached.name }) : t(locale, 'speechSave'), kind: 'next' };
   }
-  return t(locale, 'speechNext', { wait: formatDuration(wait, false, locale), name: next.name });
+  if (wait <= SIT_MS && now.getMinutes() % 5 === 0) {
+    return { text: t(locale, 'speechSit', { name: next.name }), kind: 'sit' };
+  }
+  return { text: t(locale, 'speechNext', { wait: formatDuration(wait, false, locale), name: next.name }), kind: 'next' };
 }
 
 // 哪张脸对应哪个阶段，写在 scenes.json 的 scenes 里。
@@ -415,7 +485,7 @@ function shiftKind(config: AppConfig): ShiftKind {
 }
 
 // 给界面和托盘用的一整帧。主进程每秒调一次，渲染进程只负责填字。
-function buildSnapshot(now: Date, input: unknown): Snapshot {
+function buildSnapshot(now: Date, input: unknown, memory?: { yesterdayWorked?: boolean }): Snapshot {
   const config = normalizeConfig(input);
   const { shift, phase } = selectShift(now, config);
   const pay = payFigures(config, shift, now, phase);
@@ -427,12 +497,27 @@ function buildSnapshot(now: Date, input: unknown): Snapshot {
   const kind = shiftKind(config);
   const monthTotal = monthEarned(now, config);
   const locale = config.locale;
+  const payReady = payReadyOf(config);
+  const quiet = config.quietDate === dateKey(now);
+  const spoken = buildSpeech(phase, shift, now, pay.earned, pay.hourly, config.items, locale, {
+    payReady,
+    quiet,
+    yesterdayWorked: !!memory?.yesterdayWorked,
+    blur: config.blurMoney,
+    doneMs: pay.doneMs,
+  });
 
   return {
     locale,
     phase,
     expression: baseExpression(phase, progress),
-    speech: buildSpeech(phase, shift, now, pay.earned, pay.hourly, config.items, locale),
+    speech: spoken.text,
+    speechKind: spoken.kind,
+    payReady,
+    quiet,
+    praiseSlot: praiseSlotOf(phase, shift, now),
+    shiftOrigin: shift ? dateKey(shift.origin) : '',
+    shiftEndClock: shift ? `${pad(shift.end.getHours())}:${pad(shift.end.getMinutes())}` : '',
     statusLabel: t(locale, `status.${phase}`),
     countdownLabel: countdownLabel(phase, shift, now, locale),
     nowText: formatNow(now, locale),
@@ -440,7 +525,7 @@ function buildSnapshot(now: Date, input: unknown): Snapshot {
     earnedText: formatYuan(pay.earned, 4),
     earnedShort: formatYuan(pay.earned, 2),
     perSecond: pay.perSecond,
-    perSecondText: speedText(phase, pay.perSecond, locale),
+    perSecondText: payReady ? speedText(phase, pay.perSecond, locale) : t(locale, 'payLater'),
     progress,
     progressText: `${(progress * 100).toFixed(1)}%`,
     hoursText: t(locale, 'hoursWorked', { done: workedHours.toFixed(2), total: pay.hours.toFixed(2) }),
@@ -490,6 +575,7 @@ function nextMilestone(items: WorkItem[], previousEarned: number | null, earned:
 export {
   defaultConfig,
   normalizeConfig,
+  normalizePetScale,
   buildSnapshot,
   nextMilestone,
   dateKey,

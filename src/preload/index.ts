@@ -16,14 +16,39 @@ const api: DesktopApi = {
   togglePanel: () => ipcRenderer.send('toggle-panel'),
   toggleBlur: () => ipcRenderer.send('toggle-blur'),
   toggleToday: () => ipcRenderer.send('toggle-today'),
+  toggleQuiet: () => ipcRenderer.send('toggle-quiet'),
   moveBy: (dx, dy) => ipcRenderer.send('move-by', dx, dy),
   saveAnchor: () => ipcRenderer.send('save-anchor'),
+  setPetScale: (scale) => ipcRenderer.send('set-pet-scale', scale),
+  savePetScale: () => ipcRenderer.send('save-pet-scale'),
   setIgnoreMouse: (ignore) => ipcRenderer.send('ignore-mouse', ignore),
   showMenu: () => ipcRenderer.send('show-menu'),
   hidePet: () => ipcRenderer.send('hide-pet'),
   quit: () => ipcRenderer.send('quit-app'),
   openSettings: () => ipcRenderer.send('open-settings'),
   closeSettings: () => ipcRenderer.send('close-settings'),
+  openChat: () => ipcRenderer.send('open-chat'),
+  openScenes: () => ipcRenderer.send('open-scenes'),
+  popupPainted: () => ipcRenderer.send('popup-painted'),
+  loadChat: () => ipcRenderer.invoke('load-chat'),
+  newChat: () => ipcRenderer.invoke('new-chat'),
+  selectChat: (id: string) => ipcRenderer.invoke('select-chat', id),
+  sendChat: (threadId, messages) => ipcRenderer.invoke('send-chat', threadId, messages.map((turn) => ({
+    role: turn.role,
+    content: turn.content,
+    ...(turn.face ? { face: turn.face } : {}),
+    ...(turn.at ? { at: turn.at } : {}),
+  }))),
+  greetChat: (threadId: string) => ipcRenderer.invoke('greet-chat', threadId),
+  deleteChat: (id: string) => ipcRenderer.invoke('delete-chat', id),
+  renameChat: (id: string, title: string) => ipcRenderer.invoke('rename-chat', id, title),
+  cancelChat: () => ipcRenderer.send('cancel-chat'),
+  petLine: (kind) => ipcRenderer.invoke('pet-line', kind),
+  onChatDelta: (callback) => {
+    const listener = (_event: unknown, raw: string) => callback(raw);
+    ipcRenderer.on('chat-delta', listener);
+    return () => ipcRenderer.removeListener('chat-delta', listener);
+  },
 };
 
 contextBridge.exposeInMainWorld('api', api);

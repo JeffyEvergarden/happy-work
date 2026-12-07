@@ -29,3 +29,17 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: 上班鼓励器
+# 银河麒麟桌面版安装 deb。x64 给普通 PC，arm64 给华为鲲鹏。
+# 不少麒麟关掉了用户命名空间，不带 --no-sandbox 会启动即退。
+linux:
+  icon: build/icon.png
+  category: Utility
+  maintainer: Happy Work
+  syncDesktopName: true
+  executableArgs:
+    - --no-sandbox
+  target:
+    - target: deb
+      arch:
+        - x64
+        - arm64

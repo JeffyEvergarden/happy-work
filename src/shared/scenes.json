@@ -1,10 +1,11 @@
 {
   "_说明": "桌宠画面只改这个文件。以 _ 开头的字段是注释，程序不读，可以留着。图片路径相对于 src/renderer/assets/pets/，文件名用英文，改了这里也要一起改。场景按顺序匹配，先写条件更严的。上班中的工资进度句（再过多久就赚到下一件）不在这里，仍由程序算。",
   "timing": {
-    "_说明": "提醒每隔 everyMinMinutes 到 everyMaxMinutes 分钟说一次，每次停 holdSeconds 秒。上班中换脸不看这里，看各场景的 progressFrom：0 是刚上班，0.4 是过了四成，0.8 是快下班。",
-    "remindEveryMinMinutes": 10,
-    "remindEveryMaxMinutes": 20,
-    "remindHoldSeconds": 22
+    "_说明": "三条提醒各自计时，互不等待。喝水每 waterMinutes 分钟，上厕所每 bathroomMinutes 分钟，夸夸每 praiseMinutes 分钟。同时到点时先说上厕所，再说喝水，夸夸让一下。每句停 holdSeconds 秒。",
+    "waterMinutes": 60,
+    "bathroomMinutes": 120,
+    "praiseMinutes": 20,
+    "remindHoldSeconds": 6
   },
   "scenes": [
     {
@@ -83,23 +84,15 @@
       }
     },
     {
-      "_说明": "上班进度到 0.8 之后。催你下班。不写 speech，气泡继续说还要多久赚到下一件。",
+      "_说明": "上班进度到 0.95 之后。催你下班。不写 speech，气泡继续说还要多久赚到下一件。",
       "id": "expectant",
       "image": "normal/not-yet.png",
       "rounded": false,
       "when": ["working"],
-      "progressFrom": 0.8
+      "progressFrom": 0.95
     },
     {
-      "_说明": "上班进度到 0.4、还没到 0.8。抱臂让你稳住。气泡仍是工资进度。",
-      "id": "steady",
-      "image": "normal/steady.png",
-      "rounded": false,
-      "when": ["working"],
-      "progressFrom": 0.4
-    },
-    {
-      "_说明": "刚上班，进度不到 0.4。平静站着。气泡仍是工资进度。",
+      "_说明": "上班进度还没到 0.95。平静站着。气泡仍是工资进度。",
       "id": "calm",
       "image": "normal/calm.png",
       "rounded": false,
@@ -116,123 +109,157 @@
   },
   "reminders": [
     {
-      "_说明": "喝水。同一张图可以配多句，轮播时不会连着重复同一句。",
+      "_说明": "喝水。kind 是 water，每小时一轮，不会连着重复同一句。",
+      "kind": "water",
       "image": "remind/blink.png",
       "text": {
-        "zh-CN": "喝口水。我看着。",
-        "zh-TW": "喝口水。我看著。",
-        "en": "Have some water. I'll watch.",
-        "ja": "水、飲もう。見てるから。"
+        "zh-CN": "喝口水。杯子我看着。",
+        "zh-TW": "喝口水。杯子我看著。",
+        "en": "Have some water. I'll watch the glass.",
+        "ja": "水、飲もう。コップは見てる。"
       }
     },
     {
       "_说明": "再提醒喝一口。",
-      "image": "remind/blink.png",
-      "text": {
-        "zh-CN": "杯子还在吗。补一口。",
-        "zh-TW": "杯子還在嗎。補一口。",
-        "en": "Glass still there? Take a sip.",
-        "ja": "コップ、まだある？一口。"
-      }
-    },
-    {
-      "_说明": "上厕所。",
-      "image": "remind/please.png",
-      "text": {
-        "zh-CN": "去趟厕所。我等你。",
-        "zh-TW": "去趟廁所。我等你。",
-        "en": "Bathroom break. I'll wait.",
-        "ja": "トイレ行って。待ってる。"
-      }
-    },
-    {
-      "_说明": "坐太久，起来动一下。",
-      "image": "remind/please.png",
-      "text": {
-        "zh-CN": "坐很久了。起来一下。",
-        "zh-TW": "坐很久了。起來一下。",
-        "en": "Long sit. Stand up a moment.",
-        "ja": "ずっと座ってる。ちょっと立って。"
-      }
-    },
-    {
-      "_说明": "爱你。",
-      "image": "remind/love.png",
-      "text": {
-        "zh-CN": "爱你。今天也是。",
-        "zh-TW": "愛你。今天也是。",
-        "en": "Love you. Today too.",
-        "ja": "好きだよ。今日も。"
-      }
-    },
-    {
-      "_说明": "喜欢你上班的样子。",
-      "image": "remind/love.png",
-      "text": {
-        "zh-CN": "喜欢你上班的样子。",
-        "zh-TW": "喜歡你上班的樣子。",
-        "en": "I like you at work.",
-        "ja": "働いてる君が好き。"
-      }
-    },
-    {
-      "_说明": "没有催。",
-      "image": "remind/content.png",
-      "text": {
-        "zh-CN": "没有催你。",
-        "zh-TW": "沒有催你。",
-        "en": "I'm not rushing you.",
-        "ja": "急かしてないよ。"
-      }
-    },
-    {
-      "_说明": "按你的节奏。",
+      "kind": "water",
       "image": "remind/hello.png",
       "text": {
-        "zh-CN": "不急。按你的节奏。",
-        "zh-TW": "不急。按你的節奏。",
-        "en": "No hurry. Your pace.",
-        "ja": "焦らなくていい。君の速さで。"
+        "zh-CN": "喉咙该润一下了。",
+        "zh-TW": "喉嚨該潤一下了。",
+        "en": "Your throat needs a sip.",
+        "ja": "のど、潤そう。"
       }
     },
     {
-      "_说明": "这句不扣工时。",
-      "image": "remind/content.png",
+      "_说明": "起来倒水。",
+      "kind": "water",
+      "image": "remind/please.png",
       "text": {
-        "zh-CN": "这句不扣工时。",
-        "zh-TW": "這句不扣工時。",
-        "en": "This line isn't on the clock.",
-        "ja": "この一言は勤務に入れない。"
+        "zh-CN": "起来倒一杯。我等你。",
+        "zh-TW": "起來倒一杯。我等你。",
+        "en": "Get a glass. I'll wait.",
+        "ja": "一杯いれて。待ってる。"
       }
     },
     {
-      "_说明": "歇一会儿，不算进账。",
-      "image": "remind/content.png",
+      "_说明": "上厕所。kind 是 bathroom，每两小时一轮。",
+      "kind": "bathroom",
+      "image": "remind/please.png",
       "text": {
-        "zh-CN": "歇一会儿。这个不算进账。",
-        "zh-TW": "歇一會兒。這個不算進帳。",
-        "en": "Rest a minute. I won't count it.",
-        "ja": "少し休んで。これは数えない。"
+        "zh-CN": "去趟厕所。我在这儿。",
+        "zh-TW": "去趟廁所。我在這兒。",
+        "en": "Bathroom break. I'll stay here.",
+        "ja": "トイレ行って。ここにいる。"
       }
     },
     {
-      "_说明": "不孤单。",
-      "image": "remind/hello.png",
-      "text": {
-        "zh-CN": "有我在。不算孤单。",
-        "zh-TW": "有我在。不算孤單。",
-        "en": "I'm here. Not alone.",
-        "ja": "僕がいる。ひとりじゃない。"
-      }
-    },
-    {
-      "_说明": "不是一个人上。",
+      "_说明": "坐久了顺便起来。",
+      "kind": "bathroom",
       "image": "remind/wave.png",
       "text": {
-        "zh-CN": "你不是一个人上的。",
-        "zh-TW": "你不是一個人上的。",
-        "en": "You aren't doing this alone.",
-        "ja": "ひとりで頑張ってないよ。"
+        "zh-CN": "坐太久了。起来走两步。",
+        "zh-TW": "坐太久了。起來走兩步。",
+        "en": "Long sit. Walk a few steps.",
+        "ja": "座りすぎ。ちょっと歩こう。"
+      }
+    },
+    {
+      "_说明": "去一下就回来。",
+      "kind": "bathroom",
+      "image": "remind/content.png",
+      "text": {
+        "zh-CN": "去一下。回来我还在。",
+        "zh-TW": "去一下。回來我還在。",
+        "en": "Go ahead. I'll be here when you're back.",
+        "ja": "行ってらっしゃい。戻ってもここにいる。"
+      }
+    },
+    {
+      "_说明": "夸夸。kind 是 praise，每 20 分钟一轮。口气像在旁边陪着，不催工时。",
+      "kind": "praise",
+      "image": "remind/love.png",
+      "text": {
+        "zh-CN": "今天的你，已经很了不起了。",
+        "zh-TW": "今天的你，已經很了不起了。",
+        "en": "You today are already something.",
+        "ja": "今日の君は、もう十分すごい。"
+      }
+    },
+    {
+      "_说明": "慢慢来。",
+      "kind": "praise",
+      "image": "remind/content.png",
+      "text": {
+        "zh-CN": "慢慢来。我口袋里有的是时间。",
+        "zh-TW": "慢慢來。我口袋裡有的是時間。",
+        "en": "Take your time. My pocket is full of it.",
+        "ja": "ゆっくりでいい。ポケットに時間は入ってる。"
+      }
+    },
+    {
+      "_说明": "看见你。",
+      "kind": "praise",
+      "image": "remind/blink.png",
+      "text": {
+        "zh-CN": "我看见你了。继续就好。",
+        "zh-TW": "我看見你了。繼續就好。",
+        "en": "I see you. Just keep going.",
+        "ja": "見えてるよ。そのままでいい。"
+      }
+    },
+    {
+      "_说明": "靠一下。",
+      "kind": "praise",
+      "image": "remind/love.png",
+      "text": {
+        "zh-CN": "累了就靠一下。我在。",
+        "zh-TW": "累了就靠一下。我在。",
+        "en": "Lean here if you're tired. I'm staying.",
+        "ja": "疲れたら寄りかかって。いるから。"
+      }
+    },
+    {
+      "_说明": "不跟别人比。",
+      "kind": "praise",
+      "image": "remind/delighted.png",
+      "text": {
+        "zh-CN": "不用跟别人比。你在好好过今天。",
+        "zh-TW": "不用跟別人比。你在好好過今天。",
+        "en": "No comparing. You're doing today properly.",
+        "ja": "誰かと比べなくていい。今日をちゃんと過ごしてる。"
+      }
+    },
+    {
+      "_说明": "这一小段也算。",
+      "kind": "praise",
+      "image": "remind/laugh.png",
+      "text": {
+        "zh-CN": "这一小段，也算数。",
+        "zh-TW": "這一小段，也算數。",
+        "en": "This little stretch counts too.",
+        "ja": "この少しも、ちゃんと数える。"
+      }
+    },
+    {
+      "_说明": "担心装进口袋。",
+      "kind": "praise",
+      "image": "remind/kiss.png",
+      "text": {
+        "zh-CN": "别皱眉。担心我帮你装进口袋了。",
+        "zh-TW": "別皺眉。擔心我幫你裝進口袋了。",
+        "en": "Unfrown. I put the worry in my pocket.",
+        "ja": "眉間のしわ、やめて。心配はポケットにしまった。"
+      }
+    },
+    {
+      "_说明": "不是一个人。",
+      "kind": "praise",
+      "image": "remind/wave.png",
+      "text": {
+        "zh-CN": "你不是一个人上的。有我。",
+        "zh-TW": "你不是一個人上的。有我。",
+        "en": "You aren't doing this alone. I'm here.",
+        "ja": "ひとりじゃないよ。僕がいる。"
       }
     }
   ],
@@ -248,8 +275,16 @@
     "remind/wave-playful.png"
   ],
   "funny": {
-    "_说明": "搞笑图目前不显示。要启用，把下面的路径填进某个场景或某条提醒的 image。",
+    "_说明": "鬼畜模式用。点互动里的鬼畜后随机播，每 10 秒换一张。",
     "images": [
+      "funny/scream.gif",
+      "funny/spark.gif",
+      "funny/pancake.gif",
+      "funny/dizzy.gif",
+      "funny/yell.gif",
+      "funny/tumble.gif",
+      "funny/melt.gif",
+      "funny/rest.webp",
       "funny/worry.jpg",
       "funny/smile-calm.webp"
     ]

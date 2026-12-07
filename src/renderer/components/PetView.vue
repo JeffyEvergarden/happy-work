@@ -3,7 +3,10 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { petImage } from '../assets/pets/images';
 import { useCompanion } from '../composables/useCompanion';
 import { useTreat } from '../composables/useTreat';
-import { sceneById, textOf } from '../../shared/scenes';
+import { sceneById, textOf, funnyImages } from '../../shared/scenes';
+import { isChatFace } from '../../shared/chatFace';
+import { pickCheer, judge, throwHand, type Hand } from '../../shared/plays';
+import { normalizePetScale } from '../../shared/calc';
 import sliders from '../assets/icons/sliders.svg?url';
 import closeIcon from '../assets/icons/close.svg?url';
 import eye from '../assets/icons/eye.svg?url';
@@ -17,9 +20,17 @@ const api = window.api;
 const state = ref<PetState | null>(null);
 const pet = ref<HTMLElement | null>(null);
 const dragging = ref(false);
+const resizing = ref(false);
+const petScale = ref(0.68);
 
-const { offered, flying, biting, feed, onTreatEnd } = useTreat(state);
-const companionBlocked = computed(() => !!(state.value?.panelOpen || state.value?.milestone || biting.value));
+const { offered, flying, biting, feed, offerNow, onTreatEnd } = useTreat(state);
+const play = ref<{ token: number; image: string; text: string } | null>(null);
+let playToken = 0;
+let playTimer = 0;
+const chaosOn = ref(false);
+const chaosImage = ref('');
+let chaosTimer = 0;
+const companionBlocked = computed(() => !!(state.value?.panelOpen || state.value?.milestone || biting.value || play.value || chaosOn.value));
 const { line: reminder } = useCompanion(state, companionBlocked);
 
 const expression = computed<Expression>(() => {
@@ -27,18 +38,28 @@ const expression = computed<Expression>(() => {
   if (biting.value) return 'eat';
   return state.value?.expression || 'calm';
 });
-const showingReminder = computed(() => !!reminder.value && !state.value?.milestone && !biting.value);
+const showingPlay = computed(() => !!play.value && !state.value?.milestone);
+const showingReminder = computed(() => !!reminder.value && !state.value?.milestone && !biting.value && !showingPlay.value);
 const face = computed(() => sceneById(expression.value));
-const petSrc = computed(() => petImage(showingReminder.value && reminder.value ? reminder.value.image : face.value.image));
-const scene = computed(() => !showingReminder.value && face.value.rounded);
+const petSrc = computed(() => {
+  if (showingPlay.value && play.value) return petImage(play.value.image);
+  if (chaosOn.value && chaosImage.value) return petImage(chaosImage.value);
+  if (showingReminder.value && reminder.value) return petImage(reminder.value.image);
+  return petImage(face.value.image);
+});
+const scene = computed(() => !showingPlay.value && !showingReminder.value && face.value.rounded);
 const bubbleText = computed(() => {
-  if (biting.value) return t('treatSpeech');
+  if (showingPlay.value && play.value) return play.value.text;
   if (state.value?.milestone) return state.value.speech || '';
   if (showingReminder.value && reminder.value) return textOf(reminder.value.text, state.value?.locale || 'zh-CN');
   return state.value?.speech || '';
 });
 const bubbleOpen = ref(false);
 let bubbleTimer = 0;
+const seenSpeech = new Set<string>();
+const SPEECH_MS = 6000;
+let playHold = SPEECH_MS;
+let speechMuted = false;
 
 function closeBubble() {
   bubbleOpen.value = false;
@@ -46,35 +67,173 @@ function closeBubble() {
   bubbleTimer = 0;
 }
 
+function dismissSpeech() {
+  petToken += 1;
+  if (play.value) {
+    speechMuted = true;
+    seenSpeech.add(`scene:${expression.value}`);
+    stopPlay();
+    return;
+  }
+  closeBubble();
+}
+
 function openBubble() {
   if (!bubbleText.value) {
     closeBubble();
     return;
   }
+  const hold = showingPlay.value ? playHold : state.value?.speechKind === 'close' ? 11000 : SPEECH_MS;
   bubbleOpen.value = true;
   window.clearTimeout(bubbleTimer);
-  bubbleTimer = window.setTimeout(closeBubble, 30_000);
+  bubbleTimer = window.setTimeout(closeBubble, hold);
 }
+
+function stopPlay() {
+  play.value = null;
+  window.clearTimeout(playTimer);
+  playTimer = 0;
+  closeBubble();
+}
+
+function startPlay(image: string, text: string, hold = SPEECH_MS) {
+  playHold = hold;
+  playToken += 1;
+  play.value = { token: playToken, image, text };
+  window.clearTimeout(playTimer);
+  playTimer = window.setTimeout(stopPlay, hold);
+}
+
+function actStay() {
+  const pool = [
+    ['remind/content.png', 'actPatSpeech'],
+    ['remind/wave.png', 'actWaveSpeech'],
+    ['remind/blink.png', 'actBlinkSpeech'],
+    ['remind/kiss.png', 'actKissSpeech'],
+  ].filter((item) => item[1] !== lastStay);
+  const pick = pool[Math.floor(Math.random() * pool.length)] ?? ['remind/content.png', 'actPatSpeech'];
+  lastStay = pick[1];
+  startPlay(pick[0], t(pick[1]));
+}
+
+let lastCheer = '';
+let lastStay = '';
+let petToken = 0;
+
+function actCheerLocal() {
+  const cheer = pickCheer(lastCheer);
+  lastCheer = cheer.key;
+  startPlay(cheer.image, t(cheer.key), cheer.key === 'cheerRare' ? 9000 : SPEECH_MS);
+}
+
+async function actPetLine(kind: 'cheer' | 'poem') {
+  const token = ++petToken;
+  startPlay('remind/blink.png', t(kind === 'poem' ? 'poemWait' : 'cheerWait'));
+  try {
+    const result = await api.petLine(kind);
+    if (token !== petToken) return;
+    if (!result.ok) {
+      if (kind === 'cheer') actCheerLocal();
+      else startPlay('remind/please.png', t('poemFallback'), 14000);
+      return;
+    }
+    const image = isChatFace(result.face) ? `remind/${result.face}.png` : 'remind/delighted.png';
+    startPlay(image, result.text, kind === 'poem' ? 16000 : 9000);
+  } catch {
+    if (token !== petToken) return;
+    if (kind === 'cheer') actCheerLocal();
+    else startPlay('remind/please.png', t('poemFallback'), 14000);
+  }
+}
+
+function actGuess(user: Hand) {
+  const pet = throwHand();
+  const result = judge(user, pet);
+  const image = result === 'win' ? 'remind/delighted.png' : result === 'lose' ? 'remind/cheeky.png' : 'remind/blink.png';
+  const key = result === 'win' ? 'guessWin' : result === 'lose' ? 'guessLose' : 'guessDraw';
+  startPlay(image, t(key, { user: t(`act${handName(user)}`), pet: t(`act${handName(pet)}`) }));
+}
+
+function handName(hand: Hand) {
+  if (hand === 'rock') return 'Rock';
+  if (hand === 'scissors') return 'Scissors';
+  return 'Paper';
+}
+
+function nextChaosFrame() {
+  const pool = funnyImages();
+  if (!pool.length) return;
+  const others = pool.filter((image) => image !== chaosImage.value);
+  const choices = others.length ? others : pool;
+  chaosImage.value = choices[Math.floor(Math.random() * choices.length)];
+}
+
+function stopChaos() {
+  chaosOn.value = false;
+  chaosImage.value = '';
+  window.clearInterval(chaosTimer);
+  chaosTimer = 0;
+}
+
+function toggleChaos() {
+  if (chaosOn.value) {
+    stopChaos();
+    return;
+  }
+  nextChaosFrame();
+  chaosOn.value = true;
+  window.clearInterval(chaosTimer);
+  chaosTimer = window.setInterval(nextChaosFrame, 10_000);
+}
+
+function actTreat() {
+  if (offered.value) feed();
+  else offerNow();
+}
+
+watch(biting, (on) => {
+  if (!on) return;
+  startPlay(sceneById('eat').image, t('treatSpeech'));
+});
 
 watch(
   () => {
     if (!state.value) return '';
-    if (biting.value) return 'treat';
+    if (showingPlay.value && play.value) return `play:${play.value.token}`;
     if (state.value.milestone) return `mile:${state.value.speech}`;
     if (showingReminder.value && reminder.value) {
       return `remind:${reminder.value.image}:${textOf(reminder.value.text, state.value.locale)}`;
     }
+    if (state.value.speechKind === 'sit') return `sit:${state.value.speech}`;
     return `scene:${expression.value}`;
   },
   (key, previous) => {
     if (!key || key === previous) return;
+    if (speechMuted) {
+      speechMuted = false;
+      return;
+    }
+    if (key.startsWith('sit:') && state.value?.quiet) return;
+    if (key.startsWith('scene:')) {
+      const phase = state.value?.phase;
+      const allowed = !state.value?.quiet || phase === 'lunch' || phase === 'after';
+      if (!allowed) return;
+      if (seenSpeech.has(key)) return;
+      seenSpeech.add(key);
+    }
     openBubble();
   },
 );
+
+watch(() => state.value?.petScale, (value) => {
+  if (resizing.value || typeof value !== 'number') return;
+  petScale.value = value;
+});
 const blurIcon = computed(() => (state.value?.blur ? eyeOff : eye));
 
 let ignoring = true;
-let drag: { x: number; y: number; moved: boolean; toggle: boolean } | null = null;
+let drag: { x: number; y: number; moved: boolean; action: 'bill' | 'play' | null } | null = null;
+let resizeDrag: { scale: number; x: number; y: number } | null = null;
 let stopState = () => {};
 
 function hitTest(x: number, y: number) {
@@ -83,32 +242,51 @@ function hitTest(x: number, y: number) {
 }
 
 function onMove(event: MouseEvent) {
-  if (drag) return;
+  if (drag || resizeDrag) return;
   const hit = hitTest(event.clientX, event.clientY);
   if (hit === !ignoring) return;
   ignoring = !hit;
   api.setIgnoreMouse(!hit);
 }
 
+function onResizeDown(event: PointerEvent) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  resizing.value = true;
+  resizeDrag = { scale: petScale.value, x: event.screenX, y: event.screenY };
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.setPointerCapture(event.pointerId);
+}
+
 function onPointerDown(event: PointerEvent) {
+  if (resizeDrag) return;
   if (event.button !== 0) return;
   if (!(event.target instanceof Element)) return;
   if (event.target.closest('.menu-layer')) return;
+  if (event.target.closest('.resize-handle')) return;
   if (event.target.closest('button')) return;
   const target = event.target.closest<HTMLElement>('[data-hit]');
   if (!target) return;
+  const onYen = !!event.target.closest('#yen');
+  const onPet = !!event.target.closest('#pet');
   drag = {
     x: event.screenX,
     y: event.screenY,
     moved: false,
-    toggle: !!event.target.closest('#pet'),
+    action: onYen ? 'bill' : onPet ? 'play' : null,
   };
   dragging.value = true;
   target.setPointerCapture(event.pointerId);
 }
 
-// 移动超过 4 像素算拖动，否则算点击，用来展开或收起账单。
+// 移动超过 4 像素算拖动。点金额开关账单，点桌宠出互动，右键出总菜单。
 function onPointerMove(event: PointerEvent) {
+  if (resizeDrag) {
+    const delta = ((event.screenX - resizeDrag.x) + (event.screenY - resizeDrag.y)) / 2;
+    petScale.value = normalizePetScale(resizeDrag.scale + delta / 280);
+    api.setPetScale(petScale.value);
+    return;
+  }
   if (!drag) return;
   const dx = event.screenX - drag.x;
   const dy = event.screenY - drag.y;
@@ -120,12 +298,22 @@ function onPointerMove(event: PointerEvent) {
 }
 
 function onPointerUp(event: PointerEvent) {
+  if (resizeDrag) {
+    resizeDrag = null;
+    resizing.value = false;
+    api.savePetScale();
+    return;
+  }
   if (!drag) return;
-  const shouldToggle = drag.toggle && !drag.moved;
+  const action = drag.moved || event.button !== 0 ? null : drag.action;
   drag = null;
   dragging.value = false;
   api.saveAnchor();
-  if (shouldToggle) api.togglePanel();
+  if (action === 'bill') api.togglePanel();
+  if (action === 'play') {
+    if (menuOpen.value && Date.now() - menuOpenedAt > 400) closeMenu();
+    else if (!menuOpen.value) openMenu(event.clientX, event.clientY, 'play');
+  }
   const hit = hitTest(event.clientX, event.clientY);
   ignoring = !hit;
   api.setIgnoreMouse(!hit);
@@ -133,6 +321,9 @@ function onPointerUp(event: PointerEvent) {
 
 const menuOpen = ref(false);
 const menuReady = ref(false);
+const menuPage = ref<'root' | 'play' | 'guess'>('root');
+const menuScale = ref(1);
+let menuOpenedAt = 0;
 const menuX = ref(0);
 const menuY = ref(0);
 const menuEl = ref<HTMLElement | null>(null);
@@ -140,29 +331,69 @@ const menuEl = ref<HTMLElement | null>(null);
 function closeMenu() {
   menuOpen.value = false;
   menuReady.value = false;
+  menuPage.value = 'root';
 }
 
-function openMenu(x: number, y: number) {
-  menuX.value = x;
-  menuY.value = y;
-  menuOpen.value = true;
-  menuReady.value = false;
-  api.setIgnoreMouse(false);
+function layoutMenu() {
   nextTick(() => {
     const el = menuEl.value;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
     const pad = 8;
-    let left = x;
-    let top = y;
-    if (left + rect.width > window.innerWidth - pad) left = Math.max(pad, window.innerWidth - pad - rect.width);
-    if (top + rect.height > window.innerHeight - pad) top = Math.max(pad, y - rect.height);
-    if (top < pad) top = pad;
-    if (left < pad) left = pad;
-    menuX.value = left;
-    menuY.value = top;
-    menuReady.value = true;
+    const availW = Math.max(1, window.innerWidth - pad * 2);
+    const availH = Math.max(1, window.innerHeight - pad * 2);
+    const fit = Math.min(petScale.value, availW / el.offsetWidth, availH / el.offsetHeight);
+    const next = Math.max(0.45, fit);
+    const place = () => {
+      const node = menuEl.value;
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      let left = menuX.value;
+      let top = menuY.value;
+      if (left + rect.width > window.innerWidth - pad) left = Math.max(pad, window.innerWidth - pad - rect.width);
+      if (top + rect.height > window.innerHeight - pad) top = Math.max(pad, menuY.value - rect.height);
+      if (top < pad) top = pad;
+      if (left < pad) left = pad;
+      menuX.value = left;
+      menuY.value = top;
+      menuReady.value = true;
+    };
+    if (Math.abs(menuScale.value - next) > 0.01) {
+      menuScale.value = next;
+      nextTick(place);
+      return;
+    }
+    menuScale.value = next;
+    place();
   });
+}
+
+function openMenu(x: number, y: number, page: 'root' | 'play' = 'root') {
+  menuOpenedAt = Date.now();
+  menuX.value = x;
+  menuY.value = y;
+  menuPage.value = page;
+  menuOpen.value = true;
+  menuReady.value = false;
+  api.setIgnoreMouse(false);
+  layoutMenu();
+}
+
+function showPlayMenu() {
+  menuPage.value = 'play';
+  menuReady.value = false;
+  layoutMenu();
+}
+
+function showGuessMenu() {
+  menuPage.value = 'guess';
+  menuReady.value = false;
+  layoutMenu();
+}
+
+function showRootMenu() {
+  menuPage.value = 'root';
+  menuReady.value = false;
+  layoutMenu();
 }
 
 function chooseMenu(run: () => void) {
@@ -174,13 +405,17 @@ function onKey(event: KeyboardEvent) {
   if (event.key === 'Escape') closeMenu();
 }
 
+function onResize() {
+  if (menuOpen.value) layoutMenu();
+}
+
 function onContextMenu(event: MouseEvent) {
-  if (menuOpen.value) {
-    event.preventDefault();
-    if (!(event.target instanceof Element) || !event.target.closest('.pet-menu')) closeMenu();
+  const onPet = event.target instanceof Element && !!event.target.closest('[data-hit]');
+  const onMenu = event.target instanceof Element && !!event.target.closest('.pet-menu');
+  if (!onPet || onMenu) {
+    if (menuOpen.value && !onMenu) closeMenu();
     return;
   }
-  if (!(event.target instanceof Element) || !event.target.closest('[data-hit]')) return;
   event.preventDefault();
   openMenu(event.clientX, event.clientY);
 }
@@ -210,7 +445,7 @@ function applyState(next: PetState) {
   document.body.classList.toggle('blurred', next.blur);
   earnedBase = next.earned;
   earnedAt = performance.now();
-  earnedRate = next.phase === 'working' ? next.perSecond : 0;
+  earnedRate = next.payReady && next.phase === 'working' ? next.perSecond : 0;
   liveEarned.value = formatLive(earnedBase);
 }
 
@@ -225,6 +460,7 @@ onMounted(() => {
   window.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onKey);
   window.addEventListener('blur', closeMenu);
+  window.addEventListener('resize', onResize);
 });
 
 onUnmounted(() => {
@@ -237,7 +473,10 @@ onUnmounted(() => {
   window.removeEventListener('contextmenu', onContextMenu);
   window.removeEventListener('keydown', onKey);
   window.removeEventListener('blur', closeMenu);
+  window.removeEventListener('resize', onResize);
   closeBubble();
+  stopPlay();
+  stopChaos();
 });
 </script>
 
@@ -249,33 +488,61 @@ onUnmounted(() => {
         class="pet-menu"
         :class="{ ready: menuReady }"
         role="menu"
-        :style="{ left: `${menuX}px`, top: `${menuY}px` }"
+        :style="{ left: `${menuX}px`, top: `${menuY}px`, '--menu-scale': String(menuScale) }"
         @pointerdown.stop
       >
-        <button type="button" role="menuitem" @click="chooseMenu(() => api.togglePanel())">
-          {{ state?.panelOpen ? t('closeBill') : t('openBill') }}
-        </button>
-        <button type="button" role="menuitem" @click="chooseMenu(() => api.openSettings())">{{ t('settings') }}</button>
-        <button type="button" role="menuitemcheckbox" :aria-checked="!!state?.blur" @click="chooseMenu(() => api.toggleBlur())">
-          <span>{{ t('blurMoney') }}</span>
-          <span class="menu-check" :class="{ on: state?.blur }"></span>
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          :disabled="!state?.showDayOffButton"
-          @click="chooseMenu(() => api.toggleToday())"
-        >
-          {{ state?.showDayOffButton ? state?.dayOffLabel : t('notWorkdayMenu') }}
-        </button>
-        <div class="menu-gap" role="separator"></div>
-        <button type="button" role="menuitem" @click="chooseMenu(() => api.hidePet())">{{ t('hidePet') }}</button>
-        <button type="button" role="menuitem" class="menu-quit" @click="chooseMenu(() => api.quit())">{{ t('quit') }}</button>
+        <template v-if="menuPage === 'guess'">
+          <button type="button" role="menuitem" @click="showPlayMenu">{{ t('back') }}</button>
+          <div class="menu-gap" role="separator"></div>
+          <button type="button" role="menuitem" @click="chooseMenu(() => actGuess('rock'))">{{ t('actRock') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(() => actGuess('scissors'))">{{ t('actScissors') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(() => actGuess('paper'))">{{ t('actPaper') }}</button>
+        </template>
+        <template v-else-if="menuPage === 'play'">
+          <button type="button" role="menuitem" @click="showRootMenu">{{ t('back') }}</button>
+          <div class="menu-gap" role="separator"></div>
+          <button type="button" role="menuitem" @click="chooseMenu(() => actPetLine('cheer'))">{{ t('actCheer') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(() => actPetLine('poem'))">{{ t('actPoem') }}</button>
+          <button type="button" role="menuitem" @click="showGuessMenu">{{ t('actGuess') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(actStay)">{{ t('actStay') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(actTreat)">{{ t('actTreat') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(toggleChaos)">{{ chaosOn ? t('actChaosStop') : t('actChaos') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(() => api.openChat())">{{ t('chat') }}</button>
+        </template>
+        <template v-else>
+          <button type="button" role="menuitem" @click="chooseMenu(() => api.togglePanel())">
+            {{ state?.panelOpen ? t('closeBill') : t('openBill') }}
+          </button>
+          <button type="button" role="menuitem" @click="chooseMenu(() => api.openSettings())">{{ t('settings') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(() => api.openChat())">{{ t('chat') }}</button>
+          <button v-if="state?.devScenes" type="button" role="menuitem" @click="chooseMenu(() => api.openScenes())">{{ t('scenesBoard') }}</button>
+          <button type="button" role="menuitemcheckbox" :aria-checked="!!state?.blur" @click="chooseMenu(() => api.toggleBlur())">
+            <span>{{ t('blurMoney') }}</span>
+            <span class="menu-check" :class="{ on: state?.blur }"></span>
+          </button>
+          <button type="button" role="menuitem" @click="chooseMenu(() => api.toggleQuiet())">
+            {{ state?.quiet ? t('quietOff') : t('quietOn') }}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            :disabled="!state?.showDayOffButton"
+            @click="chooseMenu(() => api.toggleToday())"
+          >
+            {{ state?.showDayOffButton ? state?.dayOffLabel : t('notWorkdayMenu') }}
+          </button>
+          <div class="menu-gap" role="separator"></div>
+          <button type="button" role="menuitem" @click="showPlayMenu">{{ t('interact') }}</button>
+          <div class="menu-gap" role="separator"></div>
+          <button type="button" role="menuitem" @click="chooseMenu(() => api.hidePet())">{{ t('hidePet') }}</button>
+          <button type="button" role="menuitem" class="menu-quit" @click="chooseMenu(() => api.quit())">{{ t('quit') }}</button>
+        </template>
       </div>
     </div>
+    <div class="stage" :class="{ resizing }" :style="{ '--pet-scale': String(petScale) }">
     <div class="column">
       <div v-if="bubbleOpen && bubbleText && !state?.panelOpen" class="bubble" data-hit>
-        <button class="bubble-close" type="button" :title="t('collapse')" :aria-label="t('collapse')" @click="closeBubble">
+        <button class="bubble-close" type="button" :title="t('closeSpeech')" :aria-label="t('closeSpeech')" @click.stop="dismissSpeech">
           <img class="icon" :src="closeIcon" alt="" width="12" height="12" />
         </button>
         <p class="bubble-text">{{ bubbleText }}</p>
@@ -298,7 +565,8 @@ onUnmounted(() => {
         <h1 class="status" :data-phase="state?.phase">{{ state?.statusLabel }}</h1>
         <p class="countdown">{{ state?.countdownLabel }}</p>
         <p class="label">{{ t('earnedToday') }}</p>
-        <p class="earned secret">{{ liveEarned }}</p>
+        <p v-if="state?.payReady" class="earned secret">{{ liveEarned }}</p>
+        <p v-else class="countdown">{{ t('payLater') }}</p>
         <p class="speech-line">{{ state?.speech }}</p>
         <div class="progress-block">
           <div class="progress-meta">
@@ -309,12 +577,12 @@ onUnmounted(() => {
             <div id="bar-fill" :style="{ width: `${Math.max(0, Math.min(100, (state?.progress || 0) * 100))}%` }"></div>
           </div>
         </div>
-        <div class="month-row">
+        <div v-if="state?.payReady" class="month-row">
           <span class="label">{{ t('monthTotal') }}</span>
           <span class="month secret">{{ state?.monthText }}</span>
         </div>
       </section>
-      <div id="pet" ref="pet" class="pet" data-hit :class="{ dragging }">
+      <div id="pet" ref="pet" class="pet" data-hit :class="{ dragging, resizing }">
         <button class="mini-gear" type="button" :title="t('settings')" :aria-label="t('settings')" @click="api.openSettings()">
           <img class="icon" :src="sliders" alt="" width="15" height="15" />
         </button>
@@ -337,8 +605,15 @@ onUnmounted(() => {
         >
           <img class="treat-cake" :src="dorayaki" alt="" draggable="false" />
         </button>
-        <div id="yen" class="yen-pill secret">{{ liveEarned }}</div>
+        <div v-if="state?.payReady" id="yen" class="yen-pill secret" data-hit :title="t('openBill')">{{ liveEarned }}</div>
+        <div
+          class="resize-handle"
+          data-hit
+          :title="t('resizePet')"
+          @pointerdown="onResizeDown"
+        ></div>
       </div>
+    </div>
     </div>
   </div>
 </template>

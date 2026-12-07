@@ -17,14 +17,16 @@ interface SceneEntry {
 }
 
 interface ReminderEntry {
+  kind?: string;
   image?: string;
   text?: Texts;
 }
 
 interface ScenesFile {
   timing: {
-    remindEveryMinMinutes: number;
-    remindEveryMaxMinutes: number;
+    waterMinutes: number;
+    bathroomMinutes: number;
+    praiseMinutes: number;
     remindHoldSeconds: number;
   };
   scenes: SceneEntry[];
@@ -45,9 +47,18 @@ export interface SceneFace {
   rounded: boolean;
 }
 
+export type ReminderKind = 'water' | 'bathroom' | 'praise';
+
 export interface Reminder {
+  kind: ReminderKind;
   image: string;
   text: Texts;
+}
+
+const REMINDER_KINDS: ReminderKind[] = ['water', 'bathroom', 'praise'];
+
+function isReminderKind(value: string | undefined): value is ReminderKind {
+  return REMINDER_KINDS.includes(value as ReminderKind);
 }
 
 function faceOf(entry: { id: string; image: string; rounded?: boolean }): SceneFace {
@@ -79,13 +90,16 @@ export function phaseSpeech(phase: string, locale: string): string | null {
 }
 
 export function reminders(): Reminder[] {
-  return file.reminders.filter((item): item is Reminder => !!item.image && !!item.text);
+  return file.reminders.flatMap((item) => {
+    if (!item.image || !item.text || !isReminderKind(item.kind)) return [];
+    return [{ kind: item.kind, image: item.image, text: item.text }];
+  });
 }
 
-export function reminderDelayMs(): number {
-  const min = file.timing.remindEveryMinMinutes;
-  const max = Math.max(min, file.timing.remindEveryMaxMinutes);
-  return (min + Math.random() * (max - min)) * 60 * 1000;
+export function reminderMinutes(kind: ReminderKind): number {
+  if (kind === 'water') return file.timing.waterMinutes;
+  if (kind === 'bathroom') return file.timing.bathroomMinutes;
+  return file.timing.praiseMinutes;
 }
 
 export function reminderHoldMs(): number {
@@ -137,6 +151,11 @@ function sceneWhen(scene: SceneEntry): string {
   return phases;
 }
 
+export function funnyImages(): string[] {
+  const extra = scenesFile as ScenesFile & { funny?: { images?: string[] } };
+  return (extra.funny?.images || []).filter((image) => image.startsWith('funny/'));
+}
+
 // 本地预览用。把配置里每一种会露面的状态摊开。
 export function sceneBoard(): SceneGroup[] {
   const extra = scenesFile as ScenesFile & {
@@ -144,9 +163,11 @@ export function sceneBoard(): SceneGroup[] {
     funny?: { images?: string[] };
   };
   const normal: SceneCard[] = file.scenes.map((scene) => {
-    const speech = scene.speech
-      ? Object.values(scene.speech).map((item) => zh(item)).filter(Boolean).join(' / ')
-      : '气泡仍说还要多久赚到下一件';
+    const speech = scene.id === 'offwork'
+      ? '下班时说今天干了多久、赚了多少、够买哪几样'
+      : scene.speech
+        ? Object.values(scene.speech).map((item) => zh(item)).filter(Boolean).join(' / ')
+        : '气泡仍说还要多久赚到下一件';
     return {
       image: scene.image,
       title: scene.id,
@@ -170,7 +191,9 @@ export function sceneBoard(): SceneGroup[] {
       cards: reminders().map((item) => ({
         image: item.image,
         title: item.image.replace(/^remind\//, '').replace(/\.png$/, ''),
-        when: `每隔 ${file.timing.remindEveryMinMinutes}–${file.timing.remindEveryMaxMinutes} 分钟，停 ${file.timing.remindHoldSeconds} 秒`,
+        when: item.kind === 'praise'
+          ? `正在上班，早上、下午各一次，停 ${file.timing.remindHoldSeconds} 秒`
+          : `${item.kind === 'water' ? '喝水' : '上厕所'}，正在上班时每 ${reminderMinutes(item.kind)} 分钟，停 ${file.timing.remindHoldSeconds} 秒`,
         speech: zh(item.text),
       })),
     },
@@ -188,7 +211,7 @@ export function sceneBoard(): SceneGroup[] {
       cards: (extra.funny?.images || []).map((image) => ({
         image,
         title: image.replace(/^funny\//, ''),
-        when: '未加入轮播',
+        when: '鬼畜模式，每 10 秒换一张',
         speech: '',
       })),
     },
