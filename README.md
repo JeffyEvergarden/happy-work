@@ -2,7 +2,9 @@
 
 多啦A梦桌宠。它坐在桌面上，按你的上下班时间陪着，把已经走过的工时算成金额，也可以聊天、鼓励、念一首短诗。
 
-当前版本：**0.1.2**。版本号写在 `package.json` 的 `version`。打包时安装包文件名会带上这个号。
+当前版本：**0.1.3**。版本号写在 `package.json` 的 `version`。打包时安装包文件名会带上这个号。
+
+安装包发布在 [GitHub Releases](https://github.com/JeffyEvergarden/happy-work/releases)。本地 `release/` 只是打包输出，不提交进仓库。
 
 ## 能做什么
 
