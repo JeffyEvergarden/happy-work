@@ -44,6 +44,12 @@ const api: DesktopApi = {
   renameChat: (id: string, title: string) => ipcRenderer.invoke('rename-chat', id, title),
   cancelChat: () => ipcRenderer.send('cancel-chat'),
   petLine: (kind) => ipcRenderer.invoke('pet-line', kind),
+  rhythm: () => ipcRenderer.invoke('rhythm'),
+  noteDue: (kind, at) => ipcRenderer.send('rhythm-due', kind, at),
+  notePause: (at) => ipcRenderer.send('rhythm-pause', at),
+  markPraise: (slot, date) => ipcRenderer.send('rhythm-praise', slot, date),
+  markTreat: (date) => ipcRenderer.send('rhythm-treat', date),
+  checkUpdate: () => ipcRenderer.send('check-update'),
   onChatDelta: (callback) => {
     const listener = (_event: unknown, raw: string) => callback(raw);
     ipcRenderer.on('chat-delta', listener);

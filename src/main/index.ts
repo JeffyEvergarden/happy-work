@@ -5,12 +5,16 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   nativeImage,
+  net,
   screen,
+  shell,
   Tray,
   type MenuItemConstructorOptions,
+  type MessageBoxOptions,
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +27,8 @@ import { createTrayPng } from './icon';
 import { askDeepseek, askPetLine, cancelDeepseek } from './chat';
 import { chatStore } from './chats';
 import { dayStore } from './days';
+import { poemLog } from './poemLog';
+import { rhythmStore } from './rhythm';
 // 聊天请求走 Electron 的网络栈，避免主进程里的 fetch 一直不返回。
 
 // 设计稿宽 380、高 760。实际窗口乘 petScale，脚底锚点不动。收起账单时上面留空，不缩小窗口。
@@ -105,6 +111,18 @@ function daysFile() {
   return days;
 }
 
+let poems: ReturnType<typeof poemLog> | null = null;
+function poemFile() {
+  if (!poems) poems = poemLog(path.join(app.getPath('userData'), 'poems.json'));
+  return poems;
+}
+
+let rhythm: ReturnType<typeof rhythmStore> | null = null;
+function rhythmFile() {
+  if (!rhythm) rhythm = rhythmStore(path.join(app.getPath('userData'), 'rhythm.json'));
+  return rhythm;
+}
+
 function yesterdayKey(now: Date) {
   return dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
 }
@@ -132,7 +150,10 @@ function lastUserText(history: unknown) {
 }
 
 function present(now = nowDate()): PetState {
-  const snap = buildSnapshot(now, config, { yesterdayWorked: daysFile().workedOn(yesterdayKey(now)) });
+  const snap = buildSnapshot(now, config, {
+    yesterdayWorked: daysFile().workedOn(yesterdayKey(now)),
+    treatedYesterday: rhythmFile().treatedOn(yesterdayKey(now)),
+  });
   recordDay(now, snap);
   const hit = nextMilestone(config.items, milestone.earned, snap.earned);
   if (hit?.name) {
@@ -493,6 +514,58 @@ function showPet() {
   petWindow.moveTop();
 }
 
+const RELEASES_URL = 'https://github.com/JeffyEvergarden/happy-work/releases';
+
+function versionNewer(latest: string, current: string) {
+  const parse = (value: string) => value.replace(/^v/, '').split('.').map((part) => Number(part) || 0);
+  const next = parse(latest);
+  const now = parse(current);
+  for (let index = 0; index < 3; index += 1) {
+    const left = next[index] || 0;
+    const right = now[index] || 0;
+    if (left !== right) return left > right;
+  }
+  return false;
+}
+
+async function checkUpdate() {
+  const parent = petWindow && !petWindow.isDestroyed() ? petWindow : undefined;
+  const show = (options: MessageBoxOptions) => (
+    parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)
+  );
+  try {
+    const response = await net.fetch('https://api.github.com/repos/JeffyEvergarden/happy-work/releases/latest', {
+      headers: {
+        'User-Agent': 'happy-work',
+        Accept: 'application/vnd.github+json',
+      },
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const body = await response.json() as { tag_name?: string; html_url?: string };
+    const latest = String(body.tag_name || '').replace(/^v/, '');
+    const current = app.getVersion();
+    const newer = !!latest && versionNewer(latest, current);
+    const url = typeof body.html_url === 'string' && body.html_url.startsWith('https://github.com/')
+      ? body.html_url
+      : RELEASES_URL;
+    const result = await show({
+      type: 'info',
+      message: newer ? tr('updateTitleNew') : tr('updateTitleSame'),
+      detail: newer ? tr('updateReady', { current, latest }) : tr('updateCurrent', { current }),
+      buttons: newer ? [tr('updateOpen'), tr('updateLater')] : [tr('updateOk')],
+      defaultId: 0,
+      cancelId: newer ? 1 : 0,
+    });
+    if (newer && result.response === 0) await shell.openExternal(url);
+  } catch {
+    await show({
+      type: 'info',
+      message: tr('updateOffline'),
+      buttons: [tr('updateOk')],
+    });
+  }
+}
+
 function popupMenu() {
   const state = present();
   const template: MenuItemConstructorOptions[] = [
@@ -529,6 +602,7 @@ function popupMenu() {
       click: () => toggleToday(),
     },
     { type: 'separator' },
+    { label: tr('checkUpdate'), click: () => { void checkUpdate(); } },
     {
       label: petWindow?.isVisible() ? tr('hidePet') : tr('showPet'),
       click: () => {
@@ -598,6 +672,7 @@ function setupMenu() {
           },
         },
         { type: 'separator' },
+        { label: tr('checkUpdate'), click: () => { void checkUpdate(); } },
         { role: 'quit', label: tr('quit') },
       ],
     },
@@ -756,8 +831,37 @@ function registerIpc() {
   ipcMain.on('cancel-chat', () => cancelDeepseek());
   ipcMain.handle('pet-line', (_event, kind: unknown) => {
     const mode = kind === 'poem' ? 'poem' : 'cheer';
-    return askPetLine(config.deepseekApiKey, config.locale, mode, nowDate());
+    const saved = rhythmFile();
+    return askPetLine(config.deepseekApiKey, config.locale, mode, nowDate(), poemFile(), {
+      recent: () => saved.recentCheers(),
+      remember: (text, angle) => saved.rememberCheer(text, angle),
+    });
   });
+  ipcMain.handle('rhythm', () => {
+    const saved = rhythmFile().snapshot();
+    return {
+      waterDue: saved.waterDue,
+      bathroomDue: saved.bathroomDue,
+      pausedAt: saved.pausedAt,
+      praiseMorning: saved.praiseMorning,
+      praiseAfternoon: saved.praiseAfternoon,
+    };
+  });
+  ipcMain.on('rhythm-pause', (_event, at: unknown) => {
+    rhythmFile().setPaused(Number(at) || 0);
+  });
+  ipcMain.on('rhythm-due', (_event, kind: unknown, at: unknown) => {
+    if (kind !== 'water' && kind !== 'bathroom') return;
+    rhythmFile().setDue(kind, Number(at) || 0);
+  });
+  ipcMain.on('rhythm-praise', (_event, slot: unknown, date: unknown) => {
+    if (slot !== 'morning' && slot !== 'afternoon') return;
+    rhythmFile().markPraise(slot, String(date || ''));
+  });
+  ipcMain.on('rhythm-treat', (_event, date: unknown) => {
+    rhythmFile().markTreat(String(date || ''));
+  });
+  ipcMain.on('check-update', () => { void checkUpdate(); });
   ipcMain.on('close-settings', () => {
     if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.close();
   });

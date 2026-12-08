@@ -161,4 +161,10 @@ export interface DesktopApi {
   cancelChat: () => void;
   petLine: (kind: 'cheer' | 'poem') => Promise<{ ok: true; text: string; face: string } | { ok: false; error: string }>;
   onChatDelta: (callback: (raw: string) => void) => () => void;
+  rhythm: () => Promise<{ waterDue: number; bathroomDue: number; pausedAt: number; praiseMorning: string; praiseAfternoon: string }>;
+  noteDue: (kind: 'water' | 'bathroom', at: number) => void;
+  notePause: (at: number) => void;
+  markPraise: (slot: 'morning' | 'afternoon', date: string) => void;
+  markTreat: (date: string) => void;
+  checkUpdate: () => void;
 }

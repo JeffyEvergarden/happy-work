@@ -70,6 +70,7 @@ export function useTreat(state: Ref<PetState | null>) {
     flightTimer = 0;
     if (!canPlay()) return;
     biting.value = true;
+    window.api.markTreat(state.value?.toggleDateKey || '');
     biteTimer = window.setTimeout(() => {
       biteTimer = 0;
       biting.value = false;

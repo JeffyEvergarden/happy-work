@@ -221,6 +221,26 @@ test('下班收一天，早上记得昨天，快够到时改口说东西', () =>
   assert.equal(lunch.praiseSlot, '');
 });
 
+test('周五下班带一句这周，昨天的铜锣烧早上会提', () => {
+  const friday = buildSnapshot(new Date(2026, 10, 6, 19, 0, 0), office);
+  assert.equal(friday.phase, 'after');
+  assert.equal(new Date(2026, 10, 6).getDay(), 5);
+  assert.equal(friday.speech, '今天干了 7小时30分。赚了 ¥129.30。够一件 T 恤。这周也过来了。');
+
+  const morning = buildSnapshot(new Date(2026, 10, 3, 8, 0, 0), office, { treatedYesterday: true });
+  assert.equal(morning.speech, '昨天的铜锣烧我还记着。09:00 我再开始算。');
+  const both = buildSnapshot(new Date(2026, 10, 3, 8, 0, 0), office, {
+    yesterdayWorked: true,
+    treatedYesterday: true,
+  });
+  assert.equal(both.speech, '昨天也撑到下班了。铜锣烧我请过。09:00 我再开始算。');
+  const quiet = buildSnapshot(new Date(2026, 10, 3, 8, 0, 0), {
+    ...office,
+    quietDate: '2026-11-03',
+  }, { yesterdayWorked: true, treatedYesterday: true });
+  assert.equal(quiet.speech, '早。09:00 我再开始算。');
+});
+
 test('非法时间会退回默认班次', () => {
   const config = normalizeConfig({ start: 'bad', end: '18:00', payMode: 'hourly', hourlyRate: 10 });
   assert.equal(config.start, '09:00');

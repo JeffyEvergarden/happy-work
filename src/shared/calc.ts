@@ -397,16 +397,24 @@ function buildSpeech(
   hourly: number,
   items: WorkItem[],
   locale: Locale,
-  options: { payReady: boolean; quiet: boolean; yesterdayWorked: boolean; blur: boolean; doneMs: number },
+  options: { payReady: boolean; quiet: boolean; yesterdayWorked: boolean; treatedYesterday: boolean; blur: boolean; doneMs: number },
 ): { text: string; kind: SpeechKind } {
   const time = shift ? `${pad(shift.start.getHours())}:${pad(shift.start.getMinutes())}` : '';
-  if (phase === 'before') {
-    if (!options.quiet && options.yesterdayWorked) {
+  if (phase === 'before' && !options.quiet) {
+    if (options.yesterdayWorked && options.treatedYesterday) {
+      return { text: t(locale, 'yesterdayBoth', { time }), kind: 'memory' };
+    }
+    if (options.yesterdayWorked) {
       return { text: t(locale, 'yesterdayDone', { time }), kind: 'memory' };
+    }
+    if (options.treatedYesterday) {
+      return { text: t(locale, 'yesterdayTreat', { time }), kind: 'memory' };
     }
   }
   if (phase === 'after') {
-    return { text: closeSpeech(locale, earned, options.doneMs, items, options.payReady, options.blur), kind: 'close' };
+    let text = closeSpeech(locale, earned, options.doneMs, items, options.payReady, options.blur);
+    if (shift && shift.origin.getDay() === 5) text = `${text}${t(locale, 'weekClose')}`;
+    return { text, kind: 'close' };
   }
 
   const fixed = phaseSpeech(phase, locale);
@@ -485,7 +493,7 @@ function shiftKind(config: AppConfig): ShiftKind {
 }
 
 // 给界面和托盘用的一整帧。主进程每秒调一次，渲染进程只负责填字。
-function buildSnapshot(now: Date, input: unknown, memory?: { yesterdayWorked?: boolean }): Snapshot {
+function buildSnapshot(now: Date, input: unknown, memory?: { yesterdayWorked?: boolean; treatedYesterday?: boolean }): Snapshot {
   const config = normalizeConfig(input);
   const { shift, phase } = selectShift(now, config);
   const pay = payFigures(config, shift, now, phase);
@@ -503,6 +511,7 @@ function buildSnapshot(now: Date, input: unknown, memory?: { yesterdayWorked?: b
     payReady,
     quiet,
     yesterdayWorked: !!memory?.yesterdayWorked,
+    treatedYesterday: !!memory?.treatedYesterday,
     blur: config.blurMoney,
     doneMs: pay.doneMs,
   });

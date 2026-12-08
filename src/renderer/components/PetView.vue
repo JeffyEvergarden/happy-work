@@ -591,6 +591,7 @@ onUnmounted(() => {
           <div class="menu-gap" role="separator"></div>
           <button type="button" role="menuitem" @click="showPlayMenu">{{ t('interact') }}</button>
           <div class="menu-gap" role="separator"></div>
+          <button type="button" role="menuitem" @click="chooseMenu(() => api.checkUpdate())">{{ t('checkUpdate') }}</button>
           <button type="button" role="menuitem" @click="chooseMenu(() => api.hidePet())">{{ t('hidePet') }}</button>
           <button type="button" role="menuitem" class="menu-quit" @click="chooseMenu(() => api.quit())">{{ t('quit') }}</button>
         </template>
