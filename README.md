@@ -8,7 +8,7 @@
 
 界面有四种语言：简体中文、繁体中文、英文、日文。在设置里切换。
 
-当前版本：**1.0.0**。安装包在 [GitHub Releases](https://github.com/JeffyEvergarden/happy-work/releases)。版本号写在 `package.json` 的 `version`。
+当前版本：**1.0.1**。安装包在 [GitHub Releases](https://github.com/JeffyEvergarden/happy-work/releases)。版本号写在 `package.json` 的 `version`。
 
 ## 预览
 

@@ -1,6 +1,15 @@
+@font-face {
+  font-family: "Nunito";
+  src: url("./assets/fonts/Nunito-Variable.ttf") format("truetype");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color: #243246;
-  --ui-font: "Yuanti SC", "PingFang SC", "Hiragino Maru Gothic ProN", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  /* 拉丁字母用圆体 Nunito，中文仍落到后面的圆体。 */
+  --ui-font: "Nunito", "Yuanti SC", "PingFang SC", "Hiragino Maru Gothic ProN", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   font-family: var(--ui-font);
   font-size: 14px;
   line-height: 1.65;
@@ -101,9 +110,11 @@ body.scenes {
 
 body.capture { background: #c5e4f7; }
 
-html[lang="zh-TW"] { --ui-font: "PingFang TC", "Microsoft JhengHei", "Yuanti SC", sans-serif; }
-html[lang="en"] { --ui-font: "Avenir Next", "Segoe UI", "PingFang SC", sans-serif; }
-html[lang="ja"] { --ui-font: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; }
+html[lang="zh-TW"] { --ui-font: "Nunito", "PingFang TC", "Microsoft JhengHei", "Yuanti SC", sans-serif; }
+html[lang="en"] { --ui-font: "Nunito", "Segoe UI", sans-serif; letter-spacing: 0; }
+html[lang="en"] #settings-app h1,
+html[lang="en"] :is(body, h1, h2, h3, p, span, button, input, label, a, li, div) { letter-spacing: 0; }
+html[lang="ja"] { --ui-font: "Nunito", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif; }
 
 button, input { font: inherit; color: inherit; }
 

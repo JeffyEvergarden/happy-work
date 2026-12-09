@@ -9,7 +9,7 @@ import retryIcon from '../assets/icons/retry.svg?url';
 import closeIcon from '../assets/icons/close.svg?url';
 import type { ChatSnapshot, ChatThreadInfo, ChatTurn } from '../../shared/types';
 
-const { t } = useI18n();
+const { t, setLocale } = useI18n();
 const api = window.api;
 const draft = ref('');
 const query = ref('');
@@ -293,6 +293,11 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onMounted(async () => {
+  try {
+    setLocale((await api.getConfig()).locale);
+  } catch {
+    /* 语言没读到就先用简体。 */
+  }
   stopDelta = api.onChatDelta((raw) => {
     if (!sending.value) return;
     typeTarget = streamPreview(raw);
