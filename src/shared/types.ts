@@ -148,6 +148,7 @@ export interface DesktopApi {
   quit: () => void;
   openSettings: () => void;
   closeSettings: () => void;
+  expandSettings: () => void;
   openChat: () => void;
   openScenes: () => void;
   popupPainted: () => void;

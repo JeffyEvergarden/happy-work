@@ -36,7 +36,8 @@ import { rhythmStore } from './rhythm';
 const WIDTH = 380;
 const DESIGN = { w: WIDTH, h: 760 };
 const POPUP_DESIGN = {
-  settings: { w: 460, h: 1200, minW: 400, minH: 640 },
+  welcome: { w: 520, h: 560, minW: 480, minH: 480 },
+  settings: { w: 520, h: 1200, minW: 480, minH: 640 },
   chat: { w: 980, h: 760, minW: 820, minH: 560 },
   scenes: { w: 1100, h: 820, minW: 860, minH: 560 },
 } as const;
@@ -52,6 +53,7 @@ if (!gotLock) app.quit();
 let config: AppConfig = defaultConfig();
 let petWindow: BrowserWindow | null = null;
 let settingsWindow: BrowserWindow | null = null;
+let settingsKind: 'welcome' | 'settings' = 'settings';
 let chatWindow: BrowserWindow | null = null;
 let scenesWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -353,7 +355,9 @@ function workAreaFor(win?: BrowserWindow | null) {
 
 function popupBox(kind: PopupKind, area = workAreaFor()) {
   const design = POPUP_DESIGN[kind];
-  const fit = Math.min(config.petScale, (area.width - 48) / design.w, (area.height - 32) / design.h);
+  const screenFit = Math.min(1, (area.width - 48) / design.w, (area.height - 32) / design.h);
+  // 设置页不跟着桌宠缩小，否则英文和日文会把按钮挤成两行。
+  const fit = kind === 'welcome' || kind === 'settings' ? screenFit : Math.min(config.petScale, screenFit);
   const zoom = Math.max(0.5, fit);
   const width = Math.min(area.width - 24, Math.round(design.w * zoom));
   const height = Math.min(area.height - 24, Math.round(design.h * zoom));
@@ -368,9 +372,26 @@ function popupBox(kind: PopupKind, area = workAreaFor()) {
   };
 }
 
+function placePopup(win: BrowserWindow, kind: PopupKind) {
+  const area = workAreaFor(win);
+  const box = popupBox(kind, area);
+  const bounds = win.getBounds();
+  const width = box.width;
+  const height = box.height;
+  let x = kind === 'welcome' || bounds.width < 80 ? box.x : bounds.x;
+  let y = kind === 'welcome' || bounds.height < 80 ? box.y : bounds.y;
+  if (x + width > area.x + area.width) x = area.x + area.width - width;
+  if (y + height > area.y + area.height) y = area.y + area.height - height;
+  x = Math.max(area.x, x);
+  y = Math.max(area.y, y);
+  win.setMinimumSize(Math.min(box.minW, width), Math.min(box.minH, height));
+  win.setBounds({ x, y, width, height });
+  win.webContents.setZoomFactor(box.zoom);
+}
+
 function rescalePopups() {
   const pairs: Array<[BrowserWindow | null, PopupKind]> = [
-    [settingsWindow, 'settings'],
+    [settingsWindow, settingsKind],
     [chatWindow, 'chat'],
     [scenesWindow, 'scenes'],
   ];
@@ -394,12 +415,17 @@ function rescalePopups() {
 
 function createSettingsWindow(mode: 'settings' | 'welcome' = 'settings') {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
-    if (mode === 'settings') loadPage(settingsWindow, { view: 'settings' });
+    if (mode === 'settings') {
+      settingsKind = 'settings';
+      placePopup(settingsWindow, 'settings');
+      loadPage(settingsWindow, { view: 'settings' });
+    }
     settingsWindow.show();
     settingsWindow.focus();
     return;
   }
-  const box = popupBox('settings');
+  settingsKind = mode;
+  const box = popupBox(mode);
   settingsWindow = new BrowserWindow({
     width: box.width,
     height: box.height,
@@ -427,6 +453,7 @@ function createSettingsWindow(mode: 'settings' | 'welcome' = 'settings') {
       persistConfig();
     }
     settingsWindow = null;
+    settingsKind = 'settings';
   });
   loadPage(settingsWindow, { view: mode === 'welcome' ? 'welcome' : 'settings' });
 }
@@ -882,6 +909,11 @@ function registerIpc() {
   ipcMain.on('check-update', () => { void checkUpdate(); });
   ipcMain.on('close-settings', () => {
     if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.close();
+  });
+  ipcMain.on('expand-settings', () => {
+    if (!settingsWindow || settingsWindow.isDestroyed()) return;
+    settingsKind = 'settings';
+    placePopup(settingsWindow, 'settings');
   });
 }
 

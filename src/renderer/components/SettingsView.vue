@@ -292,6 +292,11 @@ void api.getConfig().then((config) => {
   queuePreview();
 });
 
+function showRest() {
+  welcomeMode.value = false;
+  api.expandSettings();
+}
+
 onUnmounted(() => {
   stopState();
   window.clearTimeout(previewTimer);
@@ -323,7 +328,7 @@ onUnmounted(() => {
         </div>
         <p class="field-hint">{{ t('welcomeMoneyHint') }}</p>
         <div class="save-row">
-          <button class="text-btn" type="button" @click="welcomeMode = false">{{ t('welcomeMore') }}</button>
+          <button class="text-btn" type="button" @click="showRest">{{ t('welcomeMore') }}</button>
           <button class="primary" type="submit">{{ t('welcomeSave') }}</button>
         </div>
       </template>

@@ -27,6 +27,7 @@ const api: DesktopApi = {
   quit: () => ipcRenderer.send('quit-app'),
   openSettings: () => ipcRenderer.send('open-settings'),
   closeSettings: () => ipcRenderer.send('close-settings'),
+  expandSettings: () => ipcRenderer.send('expand-settings'),
   openChat: () => ipcRenderer.send('open-chat'),
   openScenes: () => ipcRenderer.send('open-scenes'),
   popupPainted: () => ipcRenderer.send('popup-painted'),
