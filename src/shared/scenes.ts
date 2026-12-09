@@ -211,7 +211,7 @@ export function sceneBoard(): SceneGroup[] {
       cards: (extra.funny?.images || []).map((image) => ({
         image,
         title: image.replace(/^funny\//, ''),
-        when: '鬼畜模式，每 10 秒换一张',
+        when: '暂时收起，互动里先不放',
         speech: '',
       })),
     },

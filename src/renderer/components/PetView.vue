@@ -5,7 +5,7 @@ import { useCompanion } from '../composables/useCompanion';
 import { useTreat } from '../composables/useTreat';
 import { sceneById, textOf, funnyImages } from '../../shared/scenes';
 import { faceImage } from '../../shared/chatFace';
-import { pickCheer, judge, throwHand, type Hand } from '../../shared/plays';
+import { DECISIONS, fortuneFor, fortuneRankKey, judge, pickCheer, pickSide, throwHand, type Hand } from '../../shared/plays';
 import { normalizePetScale } from '../../shared/calc';
 import sliders from '../assets/icons/sliders.svg?url';
 import closeIcon from '../assets/icons/close.svg?url';
@@ -30,6 +30,7 @@ const typing = ref(false);
 let typeTimer = 0;
 let playToken = 0;
 let playTimer = 0;
+const chaosEnabled = false;
 const chaosOn = ref(false);
 const chaosImage = ref('');
 let chaosTimer = 0;
@@ -243,6 +244,34 @@ function toggleChaos() {
   chaosTimer = window.setInterval(nextChaosFrame, 10_000);
 }
 
+let fortuneDate = '';
+let lastDecide = '';
+
+function todayKey() {
+  if (state.value?.toggleDateKey) return state.value.toggleDateKey;
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function actFortune() {
+  const day = todayKey();
+  const slip = fortuneFor(day);
+  const again = fortuneDate === day;
+  fortuneDate = day;
+  startPlay(slip.image, t(again ? 'fortuneAgain' : 'fortuneFirst', {
+    rank: t(fortuneRankKey(slip.rank)),
+    line: t(slip.line),
+  }), 8000);
+}
+
+function actDecide(id: string) {
+  const decision = DECISIONS.find((item) => item.id === id) ?? DECISIONS[0];
+  const side = pickSide(decision.sides, lastDecide);
+  lastDecide = side.key;
+  startPlay(side.image, t(side.key), 7000);
+}
+
 function actTreat() {
   if (offered.value) feed();
   else offerNow();
@@ -378,7 +407,7 @@ function onPointerUp(event: PointerEvent) {
 
 const menuOpen = ref(false);
 const menuReady = ref(false);
-const menuPage = ref<'root' | 'play' | 'guess'>('root');
+const menuPage = ref<'root' | 'play' | 'guess' | 'decide'>('root');
 const menuScale = ref(1);
 let menuOpenedAt = 0;
 const menuX = ref(0);
@@ -443,6 +472,12 @@ function showPlayMenu() {
 
 function showGuessMenu() {
   menuPage.value = 'guess';
+  menuReady.value = false;
+  layoutMenu();
+}
+
+function showDecideMenu() {
+  menuPage.value = 'decide';
   menuReady.value = false;
   layoutMenu();
 }
@@ -548,7 +583,12 @@ onUnmounted(() => {
         :style="{ left: `${menuX}px`, top: `${menuY}px`, '--menu-scale': String(menuScale) }"
         @pointerdown.stop
       >
-        <template v-if="menuPage === 'guess'">
+        <template v-if="menuPage === 'decide'">
+          <button type="button" role="menuitem" @click="showPlayMenu">{{ t('back') }}</button>
+          <div class="menu-gap" role="separator"></div>
+          <button v-for="item in DECISIONS" :key="item.id" type="button" role="menuitem" @click="chooseMenu(() => actDecide(item.id))">{{ t(item.menu) }}</button>
+        </template>
+        <template v-else-if="menuPage === 'guess'">
           <button type="button" role="menuitem" @click="showPlayMenu">{{ t('back') }}</button>
           <div class="menu-gap" role="separator"></div>
           <button type="button" role="menuitem" @click="chooseMenu(() => actGuess('rock'))">{{ t('actRock') }}</button>
@@ -563,7 +603,9 @@ onUnmounted(() => {
           <button type="button" role="menuitem" @click="showGuessMenu">{{ t('actGuess') }}</button>
           <button type="button" role="menuitem" @click="chooseMenu(actStay)">{{ t('actStay') }}</button>
           <button type="button" role="menuitem" @click="chooseMenu(actTreat)">{{ t('actTreat') }}</button>
-          <button type="button" role="menuitem" @click="chooseMenu(toggleChaos)">{{ chaosOn ? t('actChaosStop') : t('actChaos') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(actFortune)">{{ t('actFortune') }}</button>
+          <button type="button" role="menuitem" @click="showDecideMenu">{{ t('actDecide') }}</button>
+          <button v-if="chaosEnabled" type="button" role="menuitem" @click="chooseMenu(toggleChaos)">{{ chaosOn ? t('actChaosStop') : t('actChaos') }}</button>
           <button type="button" role="menuitem" @click="chooseMenu(() => api.openChat())">{{ t('chat') }}</button>
         </template>
         <template v-else>

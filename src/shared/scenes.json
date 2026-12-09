@@ -273,7 +273,7 @@
     "normal/steady.png"
   ],
   "funny": {
-    "_说明": "鬼畜模式用。点互动里的鬼畜后随机播，每 10 秒换一张。",
+    "_说明": "鬼畜用的图，暂时从互动里拿掉。图还留着。",
     "images": [
       "funny/scream.gif",
       "funny/spark.gif",
