@@ -45,7 +45,7 @@ test('工作日下午的金额、进度和激励句与参考图一致', () => {
 test('午休停薪，下班封顶，上班前还没开始', () => {
   const lunch = buildSnapshot(new Date(2026, 10, 2, 12, 30, 0), office);
   assert.equal(lunch.phase, 'lunch');
-  assert.equal(lunch.expression, 'eat');
+  assert.equal(lunch.expression, 'lunch');
   assert.ok(Math.abs(lunch.earned - 3 * 17.24) < 1e-6);
   assert.equal(lunch.perSecondText, '午休不计薪，回来再继续跳。');
   assert.equal(lunch.countdownLabel, '午休还剩 1小时0分0秒');

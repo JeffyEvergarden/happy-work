@@ -44,6 +44,7 @@ const api: DesktopApi = {
   renameChat: (id: string, title: string) => ipcRenderer.invoke('rename-chat', id, title),
   cancelChat: () => ipcRenderer.send('cancel-chat'),
   petLine: (kind) => ipcRenderer.invoke('pet-line', kind),
+  drawFortune: () => ipcRenderer.invoke('draw-fortune'),
   rhythm: () => ipcRenderer.invoke('rhythm'),
   noteDue: (kind, at) => ipcRenderer.send('rhythm-due', kind, at),
   notePause: (at) => ipcRenderer.send('rhythm-pause', at),

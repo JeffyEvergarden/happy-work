@@ -460,6 +460,35 @@ button, input { font: inherit; color: inherit; }
   box-shadow: 0 8px 16px rgba(36, 50, 70, 0.16);
 }
 #doraemon.celebrate { animation: hop 0.7s ease; }
+#doraemon.pinch-ready {
+  transform-origin: 64% 42%;
+  animation: pinch-invite 1.05s ease-in-out infinite;
+}
+#doraemon.pinch-sore {
+  transform-origin: 50% 48%;
+  animation: pinch-sore 1.6s ease-in-out infinite;
+}
+#doraemon.pinch-hit {
+  transform-origin: 64% 42%;
+  animation: pinch-hit 0.78s cubic-bezier(0.22, 0.9, 0.24, 1) both;
+}
+@keyframes pinch-invite {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.06) rotate(-3deg) translateY(-3px); }
+}
+@keyframes pinch-sore {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(0.985) translateY(1px); }
+}
+@keyframes pinch-hit {
+  0% { transform: scale(1) rotate(0deg); }
+  12% { transform: scale(1.1) translateY(-8px) rotate(-3deg); }
+  30% { transform: scale(1.55, 0.48) rotate(-12deg); }
+  46% { transform: scale(0.84, 1.26) rotate(8deg) translateY(-4px); }
+  62% { transform: scale(1.24, 0.78) rotate(-6deg); }
+  78% { transform: scale(0.96, 1.1) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
 
 .yen-pill {
   margin-top: 8px;

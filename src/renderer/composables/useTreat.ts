@@ -1,4 +1,5 @@
 import { onUnmounted, ref, watch, type Ref } from 'vue';
+import { TREAT_LIMIT } from '../../shared/plays';
 import type { PetState } from '../../shared/types';
 
 // 上班且账单收起时，隔很久才递一次铜锣烧。不理它就收回去。
@@ -19,6 +20,7 @@ export function useTreat(state: Ref<PetState | null>) {
   const offered = ref(false);
   const flying = ref(false);
   const biting = ref(false);
+  const eaten = ref(0);
   let offerTimer = 0;
   let biteTimer = 0;
   let flightTimer = 0;
@@ -48,6 +50,7 @@ export function useTreat(state: Ref<PetState | null>) {
   function scheduleOffer(delay = randomBetween(OFFER_AGAIN_MIN, OFFER_AGAIN_MAX)) {
     window.clearTimeout(offerTimer);
     offerTimer = 0;
+    if (eaten.value >= TREAT_LIMIT) return;
     if (!workingQuiet() || offered.value || flying.value || biting.value) return;
     offerTimer = window.setTimeout(() => {
       offerTimer = 0;
@@ -69,6 +72,7 @@ export function useTreat(state: Ref<PetState | null>) {
     window.clearTimeout(flightTimer);
     flightTimer = 0;
     if (!canPlay()) return;
+    eaten.value += 1;
     biting.value = true;
     window.api.markTreat(state.value?.toggleDateKey || '');
     biteTimer = window.setTimeout(() => {
@@ -78,21 +82,18 @@ export function useTreat(state: Ref<PetState | null>) {
     }, BITE_MS);
   }
 
-  function feed() {
-    if (!offered.value || flying.value || biting.value) return;
+  function feedNow(): 'ok' | 'busy' | 'full' {
+    if (flying.value || biting.value) return 'busy';
+    if (eaten.value >= TREAT_LIMIT) return 'full';
+    if (!canPlay()) return 'busy';
     window.clearTimeout(offerTimer);
     window.clearTimeout(lingerTimer);
     offerTimer = 0;
     lingerTimer = 0;
+    offered.value = true;
     flying.value = true;
     flightTimer = window.setTimeout(finishFlight, FLIGHT_MS);
-  }
-
-  function offerNow() {
-    if (flying.value || biting.value || !canPlay()) return;
-    window.clearTimeout(offerTimer);
-    offerTimer = 0;
-    offered.value = true;
+    return 'ok';
   }
 
   function onTreatEnd(event: AnimationEvent) {
@@ -120,6 +121,7 @@ export function useTreat(state: Ref<PetState | null>) {
       return 'work';
     },
     (mode, previous) => {
+      if (state.value && state.value.phase !== 'working') eaten.value = 0;
       if (mode !== 'work') {
         if (mode === 'hide') cancelTreat();
         return;
@@ -131,5 +133,5 @@ export function useTreat(state: Ref<PetState | null>) {
 
   onUnmounted(cancelTreat);
 
-  return { offered, flying, biting, feed, offerNow, onTreatEnd };
+  return { offered, flying, biting, eaten, feedNow, onTreatEnd };
 }

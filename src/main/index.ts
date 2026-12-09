@@ -22,6 +22,7 @@ import { buildSnapshot, dateKey, defaultConfig, nextMilestone, normalizeConfig, 
 import { celebrateHoldMs, celebrateId } from '../shared/scenes';
 import { normalizeLocale, t } from '../shared/i18n';
 import { localReply } from '../shared/localChat';
+import { fortuneFor } from '../shared/plays';
 import type { AppConfig, PetState, Snapshot } from '../shared/types';
 import { createTrayPng } from './icon';
 import { askDeepseek, askPetLine, cancelDeepseek } from './chat';
@@ -836,6 +837,23 @@ function registerIpc() {
       recent: () => saved.recentCheers(),
       remember: (text, angle) => saved.rememberCheer(text, angle),
     });
+  });
+  ipcMain.handle('draw-fortune', async () => {
+    const date = dateKey(nowDate());
+    const saved = rhythmFile().fortuneOn(date);
+    if (saved) return { again: true as const, face: saved.face, text: saved.text };
+    const slip = fortuneFor(date);
+    let face = slip.image;
+    let text = tr(slip.line);
+    if (config.deepseekApiKey.trim()) {
+      const drawn = await askPetLine(config.deepseekApiKey, config.locale, 'fortune', nowDate());
+      if (drawn.ok) {
+        text = drawn.text;
+        face = drawn.face;
+      }
+    }
+    rhythmFile().rememberFortune({ date, face, text });
+    return { again: false as const, face, text };
   });
   ipcMain.handle('rhythm', () => {
     const saved = rhythmFile().snapshot();

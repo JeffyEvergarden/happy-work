@@ -160,6 +160,7 @@ export interface DesktopApi {
   renameChat: (id: string, title: string) => Promise<ChatSnapshot>;
   cancelChat: () => void;
   petLine: (kind: 'cheer' | 'poem') => Promise<{ ok: true; text: string; face: string } | { ok: false; error: string }>;
+  drawFortune: () => Promise<{ again: boolean; face: string; text: string }>;
   onChatDelta: (callback: (raw: string) => void) => () => void;
   rhythm: () => Promise<{ waterDue: number; bathroomDue: number; pausedAt: number; praiseMorning: string; praiseAfternoon: string }>;
   noteDue: (kind: 'water' | 'bathroom', at: number) => void;

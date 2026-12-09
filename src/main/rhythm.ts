@@ -9,6 +9,12 @@ export interface CheerNote {
   angle: string;
 }
 
+export interface FortuneNote {
+  date: string;
+  face: string;
+  text: string;
+}
+
 export interface RhythmState {
   waterDue: number;
   bathroomDue: number;
@@ -17,6 +23,7 @@ export interface RhythmState {
   praiseAfternoon: string;
   treats: string[];
   cheers: CheerNote[];
+  fortune: FortuneNote | null;
 }
 
 const EMPTY: RhythmState = {
@@ -27,6 +34,7 @@ const EMPTY: RhythmState = {
   praiseAfternoon: '',
   treats: [],
   cheers: [],
+  fortune: null,
 };
 
 function read(file: string): RhythmState {
@@ -45,10 +53,21 @@ function read(file: string): RhythmState {
           .slice(-8)
           .map((item) => ({ text: item.text, angle: typeof item.angle === 'string' ? item.angle : '' }))
         : [],
+      fortune: fortuneOf(raw.fortune),
     };
   } catch {
     return { ...EMPTY, treats: [], cheers: [] };
   }
+}
+
+function fortuneOf(value: unknown): FortuneNote | null {
+  if (!value || typeof value !== 'object') return null;
+  const note = value as Partial<FortuneNote>;
+  const date = typeof note.date === 'string' ? note.date : '';
+  const face = typeof note.face === 'string' ? note.face : '';
+  const text = typeof note.text === 'string' ? note.text.trim() : '';
+  if (!date || !face || text.length < 8) return null;
+  return { date, face, text: text.slice(0, 420) };
 }
 
 function write(file: string, state: RhythmState) {
@@ -68,6 +87,7 @@ export function rhythmStore(file: string) {
         ...state,
         treats: [...state.treats],
         cheers: state.cheers.map((item) => ({ ...item })),
+        fortune: state.fortune ? { ...state.fortune } : null,
       };
     },
     setDue(kind: 'water' | 'bathroom', at: number) {
@@ -96,6 +116,15 @@ export function rhythmStore(file: string) {
     },
     recentCheers(): CheerNote[] {
       return state.cheers.map((item) => ({ ...item }));
+    },
+    fortuneOn(date: string): FortuneNote | null {
+      return state.fortune?.date === date ? { ...state.fortune } : null;
+    },
+    rememberFortune(note: FortuneNote) {
+      const saved = fortuneOf(note);
+      if (!saved) return;
+      state.fortune = saved;
+      save();
     },
     rememberCheer(text: string, angle: string) {
       const snippet = cheerSnippet(text);

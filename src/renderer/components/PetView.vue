@@ -5,7 +5,7 @@ import { useCompanion } from '../composables/useCompanion';
 import { useTreat } from '../composables/useTreat';
 import { sceneById, textOf, funnyImages } from '../../shared/scenes';
 import { faceImage } from '../../shared/chatFace';
-import { DECISIONS, fortuneFor, fortuneRankKey, judge, pickCheer, pickSide, throwHand, type Hand } from '../../shared/plays';
+import { DECISIONS, PINCH_INVITES, PINCH_REACTIONS, fortuneFor, guessFace, guessMood, guessTail, judge, pickCheer, pickDifferent, pickPinch, pinchBeat, pickSide, stayBeat, throwHand, treatSpeechKey, type Hand } from '../../shared/plays';
 import { normalizePetScale } from '../../shared/calc';
 import sliders from '../assets/icons/sliders.svg?url';
 import closeIcon from '../assets/icons/close.svg?url';
@@ -23,18 +23,31 @@ const dragging = ref(false);
 const resizing = ref(false);
 const petScale = ref(0.68);
 
-const { offered, flying, biting, feed, offerNow, onTreatEnd } = useTreat(state);
+const { offered, flying, biting, eaten, feedNow, onTreatEnd } = useTreat(state);
 const play = ref<{ token: number; image: string; text: string; typewrite?: boolean } | null>(null);
 const typedCount = ref(0);
 const typing = ref(false);
 let typeTimer = 0;
 let playToken = 0;
 let playTimer = 0;
+const pinchReady = ref(false);
+const pinchHit = ref(false);
+const pinchMood = ref<'invite' | 'sore' | 'gif'>('invite');
+const pinchFace = ref<string>(PINCH_INVITES[0]);
+const pinchLine = ref('');
+let pinchCount = 0;
+let pinchImpactTimer = 0;
+let pinchEndTimer = 0;
+let pinchBackTimer = 0;
+let pinchIdleTimer = 0;
+let lastPinch = '';
+let lastInvite = '';
+let lastReaction = '';
 const chaosEnabled = false;
 const chaosOn = ref(false);
 const chaosImage = ref('');
 let chaosTimer = 0;
-const companionBlocked = computed(() => !!(state.value?.panelOpen || state.value?.milestone || biting.value || play.value || chaosOn.value));
+const companionBlocked = computed(() => !!(state.value?.panelOpen || state.value?.milestone || biting.value || play.value || chaosOn.value || pinchReady.value));
 const { line: reminder } = useCompanion(state, companionBlocked);
 
 const expression = computed<Expression>(() => {
@@ -46,6 +59,7 @@ const showingPlay = computed(() => !!play.value && !state.value?.milestone);
 const showingReminder = computed(() => !!reminder.value && !state.value?.milestone && !biting.value && !showingPlay.value);
 const face = computed(() => sceneById(expression.value));
 const petSrc = computed(() => {
+  if (pinchReady.value) return petImage(pinchFace.value);
   if (showingPlay.value && play.value) return petImage(play.value.image);
   if (chaosOn.value && chaosImage.value) return petImage(chaosImage.value);
   if (showingReminder.value && reminder.value) return petImage(reminder.value.image);
@@ -53,6 +67,7 @@ const petSrc = computed(() => {
 });
 const scene = computed(() => !showingPlay.value && !showingReminder.value && face.value.rounded);
 const bubbleText = computed(() => {
+  if (pinchReady.value && pinchLine.value) return pinchLine.value;
   if (showingPlay.value && play.value) return play.value.text;
   if (state.value?.milestone) return state.value.speech || '';
   if (showingReminder.value && reminder.value) return textOf(reminder.value.text, state.value?.locale || 'zh-CN');
@@ -127,7 +142,7 @@ function openBubble() {
     closeBubble();
     return;
   }
-  const hold = showingPlay.value ? playHold : state.value?.speechKind === 'close' ? 11000 : SPEECH_MS;
+  const hold = pinchReady.value ? 18000 : showingPlay.value ? playHold : state.value?.speechKind === 'close' ? 11000 : SPEECH_MS;
   bubbleOpen.value = true;
   window.clearTimeout(bubbleTimer);
   bubbleTimer = 0;
@@ -144,6 +159,7 @@ function stopPlay() {
 }
 
 function startPlay(image: string, text: string, hold = SPEECH_MS, typewrite = false) {
+  leavePinch();
   playHold = hold;
   playToken += 1;
   const token = playToken;
@@ -163,20 +179,20 @@ function startPlay(image: string, text: string, hold = SPEECH_MS, typewrite = fa
   });
 }
 
+const PLAY_GAP = 3 * 60 * 1000;
+let stayCount = 0;
+let stayAt = 0;
+
 function actStay() {
-  const pool = [
-    ['remind/content.png', 'actPatSpeech'],
-    ['remind/wave.png', 'actWaveSpeech'],
-    ['remind/blink.png', 'actBlinkSpeech'],
-    ['remind/kiss.png', 'actKissSpeech'],
-  ].filter((item) => item[1] !== lastStay);
-  const pick = pool[Math.floor(Math.random() * pool.length)] ?? ['remind/content.png', 'actPatSpeech'];
-  lastStay = pick[1];
-  startPlay(pick[0], t(pick[1]));
+  const now = Date.now();
+  if (now - stayAt > PLAY_GAP) stayCount = 0;
+  stayAt = now;
+  stayCount += 1;
+  const beat = stayBeat(stayCount);
+  startPlay(beat.image, t(beat.key), 8000);
 }
 
 let lastCheer = '';
-let lastStay = '';
 let petToken = 0;
 
 function actCheerLocal() {
@@ -204,12 +220,26 @@ async function actPetLine(kind: 'cheer' | 'poem') {
   }
 }
 
+let guessCount = 0;
+let guessAt = 0;
+
 function actGuess(user: Hand) {
+  const now = Date.now();
+  if (now - guessAt > PLAY_GAP) guessCount = 0;
+  guessAt = now;
+  guessCount += 1;
+  const mood = guessMood(guessCount);
+  if (mood === 'stop') {
+    startPlay('remind/side-eye.png', t(guessCount % 2 === 0 ? 'guessStop' : 'guessStopAgain'), 7000);
+    return;
+  }
   const pet = throwHand();
   const result = judge(user, pet);
-  const image = result === 'win' ? 'remind/delighted.png' : result === 'lose' ? 'remind/cheeky.png' : 'remind/blink.png';
-  const key = result === 'win' ? 'guessWin' : result === 'lose' ? 'guessLose' : 'guessDraw';
-  startPlay(image, t(key, { user: t(`act${handName(user)}`), pet: t(`act${handName(pet)}`) }));
+  const names = { user: t(`act${handName(user)}`), pet: t(`act${handName(pet)}`) };
+  const resultKey = result === 'win' ? 'guessWin' : result === 'lose' ? 'guessLose' : 'guessDraw';
+  const tail = guessTail(mood, result);
+  const text = tail ? `${t(resultKey, names)}\n${t(tail)}` : t(resultKey, names);
+  startPlay(guessFace(mood, result), text, mood === 'play' ? SPEECH_MS : 8000);
 }
 
 function handName(hand: Hand) {
@@ -244,7 +274,6 @@ function toggleChaos() {
   chaosTimer = window.setInterval(nextChaosFrame, 10_000);
 }
 
-let fortuneDate = '';
 let lastDecide = '';
 
 function todayKey() {
@@ -254,32 +283,130 @@ function todayKey() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-function actFortune() {
-  const day = todayKey();
-  const slip = fortuneFor(day);
-  const again = fortuneDate === day;
-  fortuneDate = day;
-  startPlay(slip.image, t(again ? 'fortuneAgain' : 'fortuneFirst', {
-    rank: t(fortuneRankKey(slip.rank)),
-    line: t(slip.line),
-  }), 8000);
+async function actFortune() {
+  const token = ++petToken;
+  startPlay('remind/blink.png', t('fortuneWait'));
+  try {
+    const result = await api.drawFortune();
+    if (token !== petToken) return;
+    startPlay(result.face, t(result.again ? 'fortuneAgain' : 'fortuneFirst', { text: result.text }), 20000, true);
+  } catch {
+    if (token !== petToken) return;
+    const slip = fortuneFor(todayKey());
+    startPlay(slip.image, t('fortuneFirst', { text: t(slip.line) }), 20000, true);
+  }
 }
 
 function actDecide(id: string) {
   const decision = DECISIONS.find((item) => item.id === id) ?? DECISIONS[0];
   const side = pickSide(decision.sides, lastDecide);
   lastDecide = side.key;
-  startPlay(side.image, t(side.key), 7000);
+  startPlay(side.image, t(side.key), 14000, true);
+}
+
+function clearPinchTimers() {
+  window.clearTimeout(pinchImpactTimer);
+  window.clearTimeout(pinchEndTimer);
+  window.clearTimeout(pinchBackTimer);
+  window.clearTimeout(pinchIdleTimer);
+  pinchImpactTimer = 0;
+  pinchEndTimer = 0;
+  pinchBackTimer = 0;
+  pinchIdleTimer = 0;
+}
+
+function leavePinch() {
+  if (!pinchReady.value && !pinchHit.value) return;
+  clearPinchTimers();
+  pinchReady.value = false;
+  pinchHit.value = false;
+  pinchMood.value = 'invite';
+  pinchLine.value = '';
+  pinchCount = 0;
+}
+
+function armPinchIdle() {
+  window.clearTimeout(pinchIdleTimer);
+  pinchIdleTimer = window.setTimeout(() => {
+    pinchIdleTimer = 0;
+    leavePinch();
+    closeBubble();
+  }, 18000);
+}
+
+function pinchSay(key: string) {
+  pinchLine.value = t(key);
+  openBubble();
+  armPinchIdle();
+}
+
+function actPinch() {
+  leavePinch();
+  stopPlay();
+  pinchReady.value = true;
+  pinchHit.value = false;
+  const invite = pickDifferent(PINCH_INVITES, lastInvite);
+  lastInvite = invite;
+  pinchFace.value = invite;
+  pinchSay('pinchInvite');
+}
+
+function backToInvite() {
+  if (!pinchReady.value || pinchHit.value || pinchCount >= 4) return;
+  pinchMood.value = 'invite';
+  const invite = pickDifferent(PINCH_INVITES, lastInvite);
+  lastInvite = invite;
+  pinchFace.value = invite;
+  pinchSay('pinchInvite');
+}
+
+function playPinchHit() {
+  if (!pinchReady.value || pinchHit.value) return;
+  if (pinchMood.value === 'gif' && pinchFace.value.endsWith('dizzy.gif')) return;
+  clearPinchTimers();
+  pinchHit.value = false;
+  pinchCount += 1;
+  const beat = pinchBeat(pinchCount);
+  requestAnimationFrame(() => {
+    pinchHit.value = true;
+    pinchImpactTimer = window.setTimeout(() => {
+      pinchImpactTimer = 0;
+      if (!pinchReady.value) return;
+      if (beat.stage !== 'play') {
+        pinchMood.value = beat.stage === 'yell' || beat.stage === 'leave' ? 'gif' : 'sore';
+        pinchHit.value = false;
+        pinchFace.value = beat.image;
+        pinchSay(beat.key);
+        return;
+      }
+      pinchMood.value = 'invite';
+      const reaction = pickDifferent(PINCH_REACTIONS, lastReaction);
+      lastReaction = reaction;
+      pinchFace.value = reaction;
+      const key = pickPinch(lastPinch);
+      lastPinch = key;
+      pinchSay(key);
+    }, 160);
+    if (beat.stage !== 'play') return;
+    pinchEndTimer = window.setTimeout(() => {
+      pinchEndTimer = 0;
+      pinchHit.value = false;
+      if (!pinchReady.value) return;
+      pinchBackTimer = window.setTimeout(() => {
+        pinchBackTimer = 0;
+        backToInvite();
+      }, 1500);
+    }, 780);
+  });
 }
 
 function actTreat() {
-  if (offered.value) feed();
-  else offerNow();
+  if (feedNow() === 'full') startPlay('remind/please.png', t('treatFull'), 7000);
 }
 
 watch(biting, (on) => {
   if (!on) return;
-  startPlay(sceneById('eat').image, t('treatSpeech'));
+  startPlay(sceneById('eat').image, t(treatSpeechKey(eaten.value)), 7000);
 });
 
 watch(
@@ -295,6 +422,7 @@ watch(
   },
   (key, previous) => {
     if (!key || key === previous) return;
+    if (pinchReady.value) return;
     if (speechMuted) {
       speechMuted = false;
       return;
@@ -396,7 +524,9 @@ function onPointerUp(event: PointerEvent) {
   dragging.value = false;
   api.saveAnchor();
   if (action === 'bill') api.togglePanel();
-  if (action === 'play') {
+  if (action === 'play' && pinchReady.value) {
+    playPinchHit();
+  } else if (action === 'play') {
     if (menuOpen.value && Date.now() - menuOpenedAt > 400) closeMenu();
     else if (!menuOpen.value) openMenu(event.clientX, event.clientY, 'play');
   }
@@ -494,7 +624,12 @@ function chooseMenu(run: () => void) {
 }
 
 function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape') closeMenu();
+  if (event.key !== 'Escape') return;
+  closeMenu();
+  if (pinchReady.value) {
+    leavePinch();
+    closeBubble();
+  }
 }
 
 function onResize() {
@@ -569,6 +704,7 @@ onUnmounted(() => {
   closeBubble();
   stopPlay();
   stopChaos();
+  clearPinchTimers();
 });
 </script>
 
@@ -602,6 +738,7 @@ onUnmounted(() => {
           <button type="button" role="menuitem" @click="chooseMenu(() => actPetLine('poem'))">{{ t('actPoem') }}</button>
           <button type="button" role="menuitem" @click="showGuessMenu">{{ t('actGuess') }}</button>
           <button type="button" role="menuitem" @click="chooseMenu(actStay)">{{ t('actStay') }}</button>
+          <button type="button" role="menuitem" @click="chooseMenu(actPinch)">{{ t('actPinch') }}</button>
           <button type="button" role="menuitem" @click="chooseMenu(actTreat)">{{ t('actTreat') }}</button>
           <button type="button" role="menuitem" @click="chooseMenu(actFortune)">{{ t('actFortune') }}</button>
           <button type="button" role="menuitem" @click="showDecideMenu">{{ t('actDecide') }}</button>
@@ -702,7 +839,7 @@ onUnmounted(() => {
           id="doraemon"
           :src="petSrc"
           :alt="t('petAlt')"
-          :class="{ scene, celebrate: !!state?.milestone }"
+          :class="{ scene, celebrate: !!state?.milestone && !pinchReady, 'pinch-ready': pinchReady && !pinchHit && pinchMood === 'invite', 'pinch-sore': pinchReady && !pinchHit && pinchMood === 'sore', 'pinch-hit': pinchHit }"
           draggable="false"
         />
         <button
@@ -712,7 +849,7 @@ onUnmounted(() => {
           type="button"
           :title="t('treatOffer')"
           :aria-label="t('treatOffer')"
-          @click="feed"
+          @click="actTreat"
           @animationend="onTreatEnd"
         >
           <img class="treat-cake" :src="dorayaki" alt="" draggable="false" />

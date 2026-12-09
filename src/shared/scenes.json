@@ -54,9 +54,9 @@
       }
     },
     {
-      "_说明": "午休。馋嘴。吃铜锣烧时也用这张。",
-      "id": "eat",
-      "image": "normal/hungry.gif",
+      "_说明": "午休。用买到一件东西时的那张笑脸。",
+      "id": "lunch",
+      "image": "normal/cheer.png",
       "rounded": false,
       "when": ["lunch"],
       "speech": {
@@ -67,6 +67,12 @@
           "ja": "先に食べて。見てるとよだれが出る。"
         }
       }
+    },
+    {
+      "_说明": "吃铜锣烧。馋嘴。不跟阶段走，只有咬下去时拿出来。",
+      "id": "eat",
+      "image": "normal/hungry.gif",
+      "rounded": false
     },
     {
       "_说明": "下班之后。举着太阳说晚安。",

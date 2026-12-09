@@ -4,6 +4,7 @@ import { net } from 'electron';
 import { faceRule, parseChatReply, parsePetReply, petFaceRule } from '../shared/chatFace';
 import { clockLabel, dayPartKey } from '../shared/plays';
 import { cheerAngleKey, cheerRepeats, cheerSnippet, pickAngle } from '../shared/cheers';
+import { fortuneFace, fortuneRankOf } from '../shared/plays';
 import { pickSpare, pickTheme, poemKey } from '../shared/poems';
 import { t } from '../shared/i18n';
 
@@ -129,15 +130,17 @@ function poemCue(locale: string, now: Date, theme: string, banned: string[]) {
 export async function askPetLine(
   apiKey: string,
   locale: string,
-  kind: 'cheer' | 'poem',
+  kind: 'cheer' | 'poem' | 'fortune',
   now: Date,
   poems?: PoemMemory,
   cheers?: CheerMemory,
 ): Promise<{ ok: true; text: string; face: string } | { ok: false; error: string }> {
   const key = apiKey.trim();
   if (!key) return { ok: false, error: 'chatNeedKey' };
-  const voice = t(locale, kind === 'poem' ? 'petPoemVoice' : 'petCheerVoice');
-  const system = `${t(locale, 'chatSystem')}\n${voice}\n${petFaceRule(locale, kind)}`;
+  const voice = t(locale, kind === 'poem' ? 'petPoemVoice' : kind === 'fortune' ? 'petFortuneVoice' : 'petCheerVoice');
+  const system = kind === 'fortune'
+    ? `${t(locale, 'chatSystem')}\n${voice}`
+    : `${t(locale, 'chatSystem')}\n${voice}\n${petFaceRule(locale, kind)}`;
 
   async function request(cue: string) {
     petInflight?.abort();
@@ -164,7 +167,7 @@ export async function askPetLine(
           thinking: { type: 'disabled' },
           reasoning_effort: 'none',
           temperature: 1.1,
-          max_tokens: kind === 'poem' ? 360 : 180,
+          max_tokens: kind === 'fortune' ? 480 : kind === 'poem' ? 360 : 180,
           stream: true,
         }),
         signal: mine.signal,
@@ -186,6 +189,17 @@ export async function askPetLine(
       clearTimeout(timer);
       if (petInflight === mine) petInflight = null;
     }
+  }
+
+  if (kind === 'fortune') {
+    const drawn = await request(t(locale, 'petFortuneCue', {
+      part: t(locale, dayPartKey(now)),
+      clock: clockLabel(now),
+    }));
+    if (!drawn.ok) return drawn;
+    const text = drawn.text.trim().slice(0, 420);
+    if (text.length < 20) return { ok: false, error: 'chatEmpty' };
+    return { ok: true, text, face: fortuneFace(fortuneRankOf(text)) };
   }
 
   if (kind !== 'poem') {
